@@ -1,0 +1,2804 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ScrapNet — Industrial IoT Scrap Management & B2B Marketplace</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        slate: {
+                            850: '#151e32',
+                            950: '#0a0f1d',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Custom subtle animations and scrollbar */
+        @keyframes pulse-ring {
+            0% { transform: scale(0.8); opacity: 0.8; }
+            100% { transform: scale(2.2); opacity: 0; }
+        }
+        .live-dot::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: 9999px;
+            background-color: #10b981;
+            animation: pulse-ring 1.8s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+        }
+        /* Custom Range Slider for IoT Load Simulator */
+        input[type=range] {
+            -webkit-appearance: none;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 20px;
+            width: 20px;
+            border-radius: 50%;
+            background: #f59e0b;
+            border: 3px solid #0f172a;
+            cursor: pointer;
+            margin-top: -7px;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.4);
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 6px;
+            cursor: pointer;
+            background: #334155;
+            border-radius: 999px;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 font-sans antialiased selection:bg-amber-200 selection:text-slate-900">
+
+    <!-- Toast Notification Container (Replaces alert()) -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+    <!-- Modal Container for Placing Bids / Listing Details / Digital Receipt -->
+    <div id="modal-backdrop" onclick="if(event.target===this) closeModal()" class="fixed inset-0 bg-slate-950/70 backdrop-blur-sm z-40 hidden items-center justify-center p-4 transition-opacity">
+        <div id="modal-content" class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-lg w-full max-h-[90vh] overflow-y-auto transform transition-all">
+            <!-- Dynamic Modal Content Injected via JS -->
+        </div>
+    </div>
+
+    <!-- Settlement Demo Modal -->
+    <div id="sn-pay-modal" class="fixed inset-0 bg-slate-950/70 backdrop-blur-sm z-[45] hidden items-center justify-center p-4" onclick="if(event.target===this) closeSnPay()">
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-md w-full overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+                <div>
+                    <h3 class="text-base font-extrabold text-slate-900">Settlement Demo</h3>
+                    <p class="text-[11px] text-slate-500">Illustrative only — no real payment is processed</p>
+                </div>
+                <button onclick="closeSnPay()" class="text-slate-400 hover:text-slate-900 text-xl leading-none" aria-label="Close">&times;</button>
+            </div>
+            <div class="p-5 space-y-4">
+                <div>
+                    <label for="sn-lot-select" class="block text-xs font-semibold text-slate-600 mb-1">Select lot</label>
+                    <select id="sn-lot-select" onchange="calcSnSplit()" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"></select>
+                </div>
+                <div>
+                    <label for="sn-payment-method" class="block text-xs font-semibold text-slate-600 mb-1">Payment method</label>
+                    <select id="sn-payment-method" onchange="onSnMethodChange()" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                        <option>UPI QR Code</option>
+                        <option>Credit / Debit Card</option>
+                        <option>NEFT / RTGS</option>
+                        <option>Net Banking</option>
+                    </select>
+                </div>
+                <div class="rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-2 text-sm">
+                    <div class="flex justify-between"><span class="text-slate-600">Gross deal value</span><span id="sn-gross" class="font-mono font-bold text-slate-900">₹0</span></div>
+                    <div class="flex justify-between"><span class="text-slate-600">ScrapNet commission (2.5%)</span><span id="sn-fee" class="font-mono font-bold text-amber-700">− ₹0</span></div>
+                    <div class="flex justify-between border-t border-slate-200 pt-2"><span class="font-semibold text-slate-800">Factory payout</span><span id="sn-net" class="font-mono font-extrabold text-emerald-700">₹0</span></div>
+                </div>
+                <!-- QR panel -->
+                <div id="sn-qr-panel" class="rounded-xl border border-slate-200 p-4 flex flex-col items-center gap-2">
+                    <div id="sn-qr-canvas" class="bg-white p-2 rounded-lg border border-slate-200 w-[168px] h-[168px] flex items-center justify-center"></div>
+                    <div class="text-xs text-slate-600 text-center">Scan with any UPI app to pay <strong id="sn-qr-amount" class="font-mono text-slate-900">₹0</strong></div>
+                    <div class="text-[10px] text-slate-400 text-center">Demo QR for placeholder payee scrapnet@demo — not a real account</div>
+                </div>
+
+                <!-- Card panel -->
+                <div id="sn-card-panel" class="hidden rounded-xl border border-slate-200 p-4 space-y-3">
+                    <div>
+                        <label for="sn-card-name" class="block text-xs font-semibold text-slate-600 mb-1">Name on card</label>
+                        <input id="sn-card-name" type="text" autocomplete="off" placeholder="Rakesh Verma" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                    </div>
+                    <div>
+                        <label for="sn-card-number" class="block text-xs font-semibold text-slate-600 mb-1">Card number</label>
+                        <input id="sn-card-number" type="text" inputmode="numeric" autocomplete="off" maxlength="19" oninput="formatSnCard(this)" placeholder="4242 4242 4242 4242" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono">
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label for="sn-card-exp" class="block text-xs font-semibold text-slate-600 mb-1">Expiry (MM/YY)</label>
+                            <input id="sn-card-exp" type="text" inputmode="numeric" autocomplete="off" maxlength="5" oninput="formatSnExpiry(this)" placeholder="12/30" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono">
+                        </div>
+                        <div>
+                            <label for="sn-card-cvv" class="block text-xs font-semibold text-slate-600 mb-1">CVV</label>
+                            <input id="sn-card-cvv" type="password" inputmode="numeric" autocomplete="off" maxlength="4" oninput="this.value=this.value.replace(/\D/g,'')" placeholder="•••" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono">
+                        </div>
+                    </div>
+                    <div class="text-[10px] text-slate-400">Demo only: use a dummy number. Card details are never stored or sent anywhere.</div>
+                </div>
+
+                <ol id="sn-escrow-steps" class="grid grid-cols-4 gap-1 text-[10px] text-center font-semibold text-slate-400">
+                    <li id="sn-step-1" class="sn-step rounded-lg border border-slate-200 py-1.5 px-1">Buyer pays</li>
+                    <li id="sn-step-2" class="sn-step rounded-lg border border-slate-200 py-1.5 px-1">Held in escrow</li>
+                    <li id="sn-step-3" class="sn-step rounded-lg border border-slate-200 py-1.5 px-1">Weight verified</li>
+                    <li id="sn-step-4" class="sn-step rounded-lg border border-slate-200 py-1.5 px-1">Released</li>
+                </ol>
+                <div id="sn-status-box" class="hidden rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs font-medium p-3"></div>
+                <button id="sn-pay-btn" onclick="runSnSettlement()" class="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-sm font-bold transition">Run settlement demo</button>
+                <button id="sn-close-deal-btn" onclick="closeSnDeal()" class="hidden w-full py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-sm font-bold transition">Close deal &amp; view GST invoice</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Deal Bridge Modal: shared buyer/seller record -->
+    <div id="bridge-modal" class="fixed inset-0 bg-slate-950/70 backdrop-blur-sm z-[46] hidden items-center justify-center p-4" onclick="if(event.target===this) closeBridge()">
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-3xl w-full max-h-[90vh] overflow-y-auto">
+            <div class="px-5 py-4 border-b border-slate-200 flex items-start justify-between sticky top-0 bg-white z-10">
+                <div>
+                    <h3 class="text-base font-extrabold text-slate-900">Deal Bridge — shared transaction record</h3>
+                    <p class="text-[11px] text-slate-500">Buyer and seller see the same timeline. Each entry is linked to the one before it.</p>
+                </div>
+                <button onclick="closeBridge()" class="text-slate-400 hover:text-slate-900 text-xl leading-none" aria-label="Close">&times;</button>
+            </div>
+            <div class="p-5 space-y-4">
+                <div>
+                    <label for="bridge-deal-select" class="block text-xs font-semibold text-slate-600 mb-1">Deal / lot</label>
+                    <select id="bridge-deal-select" onchange="renderBridge(this.value)" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"></select>
+                </div>
+                <div id="bridge-parties" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <span id="bridge-chain-badge" class="px-2.5 py-1 rounded-lg text-xs font-bold"></span>
+                    <button onclick="bridgeVerifyClick()" class="px-3 py-1.5 rounded-lg border border-slate-300 hover:border-slate-900 text-xs font-semibold text-slate-700 transition">Verify record</button>
+                    <button id="bridge-tamper-btn" onclick="bridgeToggleTamper()" class="px-3 py-1.5 rounded-lg border border-red-200 hover:border-red-500 text-xs font-semibold text-red-700 transition">Simulate tampering</button>
+                </div>
+                <ol id="bridge-timeline" class="space-y-2"></ol>
+                <p class="text-[10px] leading-relaxed text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2">Classroom prototype. The links between entries use a simple in-browser checksum to illustrate tamper-evidence. A real system would store records on a server, use a cryptographic hash, and require both parties to sign in.</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Top Navigation Bar -->
+    <header class="bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-16">
+                <!-- Brand Logo -->
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center shadow-lg shadow-emerald-950/50">
+                        <!-- Custom Industrial Scale + Cloud Node SVG Icon -->
+                        <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 6l3 1m0 0l-3 9a5.002 5.002 0 006.001 0M6 7l3 9M6 7l6-2m6 2l3-1m-3 1l-3 9a5.002 5.002 0 006.001 0M18 7l3 9m-3-9l-6-2m0-2v2m0 16V5m0 16H9m3 0h3"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <span class="font-extrabold text-xl tracking-tight text-white">Scrap<span class="text-emerald-400">Net</span></span>
+                            <span class="text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-full bg-slate-800 text-amber-400 border border-slate-700">IoT + B2B v3.0</span>
+                        </div>
+                        <p class="text-[11px] text-slate-400 hidden sm:block">Smart Weighing Base & Multi-Industry Waste Exchange</p>
+                    </div>
+                </div>
+
+                <!-- Navigation Tabs -->
+                <nav class="hidden md:flex items-center gap-1 bg-slate-850 p-1 rounded-xl border border-slate-800">
+                    <button onclick="switchTab('dashboard')" id="nav-dashboard" class="nav-btn px-3.5 py-2 rounded-lg text-sm font-semibold transition-all bg-slate-700 text-white shadow-sm">
+                        Factory Dashboard
+                    </button>
+                    <button onclick="switchTab('marketplace')" id="nav-marketplace" class="nav-btn px-3.5 py-2 rounded-lg text-sm font-medium text-slate-300 hover:text-white transition-all flex items-center gap-1.5">
+                        Buyer Marketplace
+                        <span id="badge-active-lots" class="px-1.5 py-0.5 text-[10px] font-mono font-bold rounded-full bg-amber-500 text-slate-950">2</span>
+                    </button>
+                    <button onclick="switchTab('ledger')" id="nav-ledger" class="nav-btn px-3.5 py-2 rounded-lg text-sm font-medium text-slate-300 hover:text-white transition-all">
+                        Sale & Commission Records
+                    </button>
+                    <button onclick="switchTab('architecture')" id="nav-architecture" class="nav-btn px-3.5 py-2 rounded-lg text-sm font-medium text-slate-300 hover:text-white transition-all">
+                        How ScrapNet Works
+                    </button>
+                    <button onclick="switchTab('operations')" id="nav-operations" class="nav-btn px-3.5 py-2 rounded-lg text-sm font-medium text-slate-300 hover:text-white transition-all">
+                        Smart Operations
+                    </button>
+                    <button onclick="switchTab('impact')" id="nav-impact" class="nav-btn px-3.5 py-2 rounded-lg text-sm font-medium text-slate-300 hover:text-white transition-all">
+                        Analytics & Impact
+                    </button>
+                    <button onclick="switchTab('investor')" id="nav-investor" class="nav-btn px-3.5 py-2 rounded-lg text-sm font-medium text-slate-300 hover:text-white transition-all">Investor View</button>
+                    <button onclick="switchTab('directory')" id="nav-directory" class="nav-btn px-3.5 py-2 rounded-lg text-sm font-medium text-slate-300 hover:text-white transition-all">
+                        Industry Directory
+                    </button>
+                </nav>
+
+                <!-- Right Controls: Simulator Toggle & Role Badge -->
+                <div class="flex items-center gap-2.5">
+                    <button onclick="toggleSimulatorDrawer()" id="sim-toggle-btn" class="flex items-center gap-2 px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs sm:text-sm shadow-md transition-all cursor-pointer">
+                        <span class="relative flex h-2.5 w-2.5">
+                            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-slate-900 opacity-75"></span>
+                            <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-slate-950"></span>
+                        </span>
+                        <span>IoT Base Simulator</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Mobile Navigation Strip -->
+            <div class="flex md:hidden overflow-x-auto gap-1.5 pb-3 pt-1 no-scrollbar">
+                <button onclick="switchTab('dashboard')" id="m-nav-dashboard" class="m-nav-btn whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-700 text-white">Factory Dashboard</button>
+                <button onclick="switchTab('marketplace')" id="m-nav-marketplace" class="m-nav-btn whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-medium text-slate-300 bg-slate-800">Buyer Marketplace</button>
+                <button onclick="switchTab('ledger')" id="m-nav-ledger" class="m-nav-btn whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-medium text-slate-300 bg-slate-800">Sales & Records</button>
+                <button onclick="switchTab('architecture')" id="m-nav-architecture" class="m-nav-btn whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-medium text-slate-300 bg-slate-800">7-Step Flow</button>
+                <button onclick="switchTab('operations')" id="m-nav-operations" class="m-nav-btn whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-medium text-slate-300 bg-slate-800">Smart Operations</button>
+                <button onclick="switchTab('impact')" id="m-nav-impact" class="m-nav-btn whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-medium text-slate-300 bg-slate-800">Analytics & Impact</button>
+                <button onclick="switchTab('investor')" id="m-nav-investor" class="m-nav-btn whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-medium text-slate-300 bg-slate-800">Investor View</button>
+                <button onclick="switchTab('directory')" id="m-nav-directory" class="m-nav-btn whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-medium text-slate-300 bg-slate-800">Industry Directory</button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ===================================================================== -->
+    <!-- INTERACTIVE IoT HARDWARE SIMULATOR PANEL (Collapsible Live Drawer)    -->
+    <!-- ===================================================================== -->
+    <section id="iot-simulator-panel" class="bg-slate-900 text-white border-b-4 border-amber-500 shadow-xl transition-all duration-300">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5">
+            <div class="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-6">
+                
+                <!-- Left: Hardware Visual & Sensor Telemetry -->
+                <div class="flex-1 bg-slate-850 rounded-2xl p-4 border border-slate-700/80 flex flex-col sm:flex-row items-center gap-5">
+                    <!-- SVG Schematic of Existing Bin on Smart Modular Weighing Base -->
+                    <div class="w-36 h-32 flex-shrink-0 bg-slate-950 rounded-xl border border-slate-800 p-2 flex flex-col items-center justify-center relative">
+                        <span class="text-[9px] font-mono text-emerald-400 uppercase tracking-wider mb-1">Load Cell Array</span>
+                        <svg viewBox="0 0 140 100" class="w-full h-20">
+                            <!-- Existing Factory Bin -->
+                            <polygon points="30,15 110,15 102,68 38,68" fill="#334155" stroke="#64748b" stroke-width="2"/>
+                            <!-- Dynamic Scrap Fill Level inside Bin -->
+                            <rect id="svg-scrap-fill" x="36" y="40" width="68" height="26" rx="2" fill="#f59e0b" opacity="0.85"/>
+                            <text x="70" y="45" text-anchor="middle" fill="#f8fafc" font-size="9" font-family="monospace" font-weight="bold">FACTORY BIN</text>
+                            <!-- Modular Smart Weighing Base -->
+                            <rect x="20" y="70" width="100" height="12" rx="3" fill="#10b981" stroke="#059669" stroke-width="1.5"/>
+                            <!-- Load Cell Feet -->
+                            <rect x="28" y="82" width="12" height="6" rx="1" fill="#94a3b8"/>
+                            <rect x="100" y="82" width="12" height="6" rx="1" fill="#94a3b8"/>
+                            <!-- Telemetry Signal Waves -->
+                            <path d="M122,65 Q130,60 122,55" fill="none" stroke="#34d399" stroke-width="1.5" stroke-linecap="round"/>
+                            <path d="M126,68 Q137,60 126,52" fill="none" stroke="#34d399" stroke-width="1.5" stroke-linecap="round"/>
+                        </svg>
+                        <div class="flex items-center gap-1.5 mt-1">
+                            <span class="relative w-2 h-2 rounded-full bg-emerald-500 live-dot"></span>
+                            <span class="text-[10px] font-mono text-slate-300">4G / Wi-Fi Sync</span>
+                        </div>
+                    </div>
+
+                    <!-- Live Hardware Readout -->
+                    <div class="flex-1 w-full">
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                            <div>
+                                <span class="text-xs font-mono uppercase tracking-wider text-amber-400 font-semibold">Live Hardware Bench • Steps 1–4</span>
+                                <h2 class="text-base font-bold text-white flex items-center gap-2">
+                                    Target Smart Base:
+                                    <select id="sim-bin-selector" onchange="onSimBinChange()" class="bg-slate-800 border border-slate-600 text-white text-sm rounded-lg px-2.5 py-1 focus:outline-none focus:border-amber-400">
+                                        <!-- Options populated dynamically -->
+                                    </select>
+                                </h2>
+                            </div>
+                            <button onclick="tareSimulatorBin()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-mono text-slate-200 transition">
+                                ⟲ Calibrate / Tare (0 kg)
+                            </button>
+                        </div>
+
+                        <!-- Digital LED Scale Display & Capacity Bar -->
+                        <div class="grid grid-cols-3 gap-2.5 bg-slate-950 p-3 rounded-xl border border-slate-800">
+                            <div>
+                                <div class="text-[10px] font-mono text-slate-400 uppercase">Net Scrap Weight</div>
+                                <div class="text-xl sm:text-2xl font-mono font-bold text-emerald-400"><span id="sim-weight-readout">840</span> <span class="text-xs text-slate-400">kg</span></div>
+                            </div>
+                            <div>
+                                <div class="text-[10px] font-mono text-slate-400 uppercase">Bin Capacity</div>
+                                <div class="text-xl sm:text-2xl font-mono font-bold text-white"><span id="sim-fill-pct">84</span><span class="text-xs text-slate-400">%</span></div>
+                            </div>
+                            <div>
+                                <div class="text-[10px] font-mono text-slate-400 uppercase">Est. Lot Value</div>
+                                <div class="text-xl sm:text-2xl font-mono font-bold text-amber-400" id="sim-est-value">₹35,280</div>
+                            </div>
+                        </div>
+
+                        <!-- Progress Bar -->
+                        <div class="w-full bg-slate-800 rounded-full h-2 mt-2.5 overflow-hidden">
+                            <div id="sim-progress-bar" class="bg-gradient-to-r from-emerald-500 to-amber-500 h-2 rounded-full transition-all duration-300" style="width: 84%"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right: Interactive Load Injection Controls -->
+                <div class="lg:w-96 bg-slate-850 rounded-2xl p-4 border border-slate-700/80 flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-xs font-semibold text-slate-300">Simulate Factory Floor Scrap Drop:</span>
+                            <span id="sim-sensor-packet" class="text-[10px] font-mono text-emerald-400 bg-emerald-950/80 px-2 py-0.5 rounded border border-emerald-800">TX: OK (12ms)</span>
+                        </div>
+                        
+                        <!-- Quick Add Scrap Buttons -->
+                        <div class="grid grid-cols-3 gap-2 mb-3">
+                            <button onclick="injectScrapWeight(25)" class="py-2 px-2 rounded-xl bg-slate-800 hover:bg-emerald-600 hover:text-white border border-slate-700 text-xs font-mono font-semibold text-emerald-400 transition active:scale-95">
+                                +25 kg
+                            </button>
+                            <button onclick="injectScrapWeight(100)" class="py-2 px-2 rounded-xl bg-slate-800 hover:bg-emerald-600 hover:text-white border border-slate-700 text-xs font-mono font-semibold text-emerald-400 transition active:scale-95">
+                                +100 kg
+                            </button>
+                            <button onclick="injectScrapWeight(250)" class="py-2 px-2 rounded-xl bg-slate-800 hover:bg-amber-500 hover:text-slate-950 border border-slate-700 text-xs font-mono font-semibold text-amber-400 transition active:scale-95">
+                                +250 kg
+                            </button>
+                        </div>
+
+                        <!-- Manual Load Cell Slider -->
+                        <div>
+                            <div class="flex justify-between text-[11px] font-mono text-slate-400 mb-1">
+                                <span>Manual Load Cell Adjustment</span>
+                                <span>Max: <span id="sim-max-cap">1000</span> kg</span>
+                            </div>
+                            <input type="range" id="sim-weight-slider" min="0" max="1000" value="840" oninput="setSimulatorWeight(this.value)" class="w-full">
+                        </div>
+                    </div>
+
+                    <div class="mt-3 pt-2.5 border-t border-slate-800 flex items-center justify-between text-[11px] text-slate-400">
+                        <span>Auto-syncs to Cloud Dashboard</span>
+                        <button onclick="toggleSimulatorDrawer()" class="text-amber-400 hover:underline font-medium">Hide Panel ↑</button>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- MAIN CONTENT WORKSPACE                                                -->
+    <!-- ===================================================================== -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+
+        <!-- Interactive 4-Stage Core System Flow Banner (Always accessible quick-nav) -->
+        <div id="system-flow-banner" class="bg-white rounded-2xl border border-slate-200 p-4 mb-8 shadow-sm">
+            <div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-3 mb-3">
+                <div class="flex items-center gap-2">
+                    <span class="px-2.5 py-0.5 rounded-md bg-slate-900 text-white text-xs font-bold tracking-wide uppercase">System Flow</span>
+                    <span class="text-sm font-semibold text-slate-700">End-to-End Industrial Scrap Digitization</span>
+                </div>
+                <button onclick="switchTab('architecture')" class="text-xs font-semibold text-emerald-700 hover:text-emerald-800 flex items-center gap-1">
+                    Explore Detailed 7-Step Architecture →
+                </button>
+            </div>
+            
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <!-- Stage 1 -->
+                <div onclick="openSimulatorWithHighlight()" class="cursor-pointer group p-3 rounded-xl border border-slate-200 hover:border-emerald-500 bg-slate-50/70 hover:bg-emerald-50/40 transition flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-lg bg-slate-900 text-amber-400 font-mono font-bold flex items-center justify-center flex-shrink-0 group-hover:scale-105 transition">01</div>
+                    <div>
+                        <div class="text-xs font-bold text-slate-900">Factory Scrap Bin</div>
+                        <div class="text-[11px] text-slate-500">Existing bin used with zero workflow disruption</div>
+                    </div>
+                </div>
+                <!-- Stage 2 -->
+                <div onclick="openSimulatorWithHighlight()" class="cursor-pointer group p-3 rounded-xl border border-slate-200 hover:border-emerald-500 bg-slate-50/70 hover:bg-emerald-50/40 transition flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-lg bg-emerald-600 text-white font-mono font-bold flex items-center justify-center flex-shrink-0 group-hover:scale-105 transition">02</div>
+                    <div>
+                        <div class="text-xs font-bold text-slate-900">Smart Weighing Base</div>
+                        <div class="text-[11px] text-slate-500">Modular load cells + Wi-Fi/4G telemetry</div>
+                    </div>
+                </div>
+                <!-- Stage 3 -->
+                <div onclick="switchTab('dashboard')" class="cursor-pointer group p-3 rounded-xl border border-slate-200 hover:border-emerald-500 bg-slate-50/70 hover:bg-emerald-50/40 transition flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-lg bg-slate-900 text-emerald-400 font-mono font-bold flex items-center justify-center flex-shrink-0 group-hover:scale-105 transition">03</div>
+                    <div>
+                        <div class="text-xs font-bold text-slate-900">Digital Dashboard</div>
+                        <div class="text-[11px] text-slate-500">Live inventory, grading & threshold alerts</div>
+                    </div>
+                </div>
+                <!-- Stage 4 -->
+                <div onclick="switchTab('marketplace')" class="cursor-pointer group p-3 rounded-xl border border-slate-200 hover:border-amber-500 bg-slate-50/70 hover:bg-amber-50/40 transition flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-lg bg-amber-500 text-slate-950 font-mono font-bold flex items-center justify-center flex-shrink-0 group-hover:scale-105 transition">04</div>
+                    <div>
+                        <div class="text-xs font-bold text-slate-900">Buyer Marketplace</div>
+                        <div class="text-[11px] text-slate-500">Verified recycler bidding & instant ledger</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================================================================= -->
+        <!-- TAB 1: FACTORY DIGITAL DASHBOARD (Step 5)                         -->
+        <!-- ================================================================= -->
+        <div id="tab-dashboard" class="tab-view space-y-6">
+            
+            <!-- Page Header -->
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">Factory Floor Digital Dashboard</h1>
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
+                            <span class="w-2 h-2 rounded-full bg-emerald-600"></span>
+                            Plant #04 • Kanpur Industrial Zone
+                        </span>
+                    </div>
+                    <p class="text-sm text-slate-500 mt-0.5">Real-time smart base telemetry, scrap categorization, and one-click marketplace listing.</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button onclick="openAddBinModal()" class="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold shadow-sm transition flex items-center gap-2">
+                        <span>+ Pair New Smart Base</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Investor KPI strip -->
+            <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-4"><h2 class="font-bold text-slate-900">Factory Overview</h2><span class="px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">DEMO / SIMULATED DATA</span></div>
+                <div id="inv-kpis" class="grid grid-cols-2 lg:grid-cols-6 gap-3"></div>
+                <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 mt-5 mb-2">Material-wise inventory (live from smart bins)</h3>
+                <div id="inv-material-cards" class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3"></div>
+            </section>
+
+<section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-1"><h2 class="font-bold text-slate-900">Smart Bin Monitoring</h2><span class="px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">DEMO / SIMULATED DATA</span></div>
+                <p class="text-xs text-slate-500 mb-3">Readings below are simulated with the demo buttons. The data model is ready for real ESP32 + load cell + HX711 readings in a future stage; none are connected today.</p>
+                <div id="inv-bin-monitor" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"></div>
+            </section>
+
+            <!-- KPI Summary Cards -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <!-- KPI 1 -->
+                <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+                    <div class="flex items-center justify-between mb-3">
+                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Total Live Bin Weight</span>
+                        <div class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 6l3 1m0 0l-3 9a5.002 5.002 0 006.001 0M6 7l3 9M6 7l6-2m6 2l3-1m-3 1l-3 9a5.002 5.002 0 006.001 0M18 7l3 9m-3-9l-6-2m0-2v2m0 16V5m0 16H9m3 0h3"/></svg>
+                        </div>
+                    </div>
+                    <div class="text-2xl sm:text-3xl font-mono font-extrabold text-slate-900" id="kpi-total-weight">1,815 kg</div>
+                    <div class="mt-2 flex items-center gap-1.5 text-xs text-emerald-600 font-medium">
+                        <span>● 4 Active Smart Bases Online</span>
+                    </div>
+                </div>
+
+                <!-- KPI 2 -->
+                <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+                    <div class="flex items-center justify-between mb-3">
+                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Est. Floor Inventory Value</span>
+                        <div class="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        </div>
+                    </div>
+                    <div class="text-2xl sm:text-3xl font-mono font-extrabold text-slate-900" id="kpi-total-value">₹2,69,850</div>
+                    <div class="mt-2 text-xs text-slate-500">Based on live LME / local mandi rates</div>
+                </div>
+
+                <!-- KPI 3 -->
+                <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+                    <div class="flex items-center justify-between mb-3">
+                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Active Marketplace Lots</span>
+                        <div class="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+                        </div>
+                    </div>
+                    <div class="text-2xl sm:text-3xl font-mono font-extrabold text-slate-900" id="kpi-active-lots">2 Lots</div>
+                    <div class="mt-2 text-xs text-blue-600 font-medium cursor-pointer hover:underline" onclick="switchTab('marketplace')">View live buyer bids →</div>
+                </div>
+
+                <!-- KPI 4 -->
+                <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+                    <div class="flex items-center justify-between mb-3">
+                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Completed Sales (MTD)</span>
+                        <div class="w-8 h-8 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        </div>
+                    </div>
+                    <div class="text-2xl sm:text-3xl font-mono font-extrabold text-slate-900" id="kpi-completed-sales">₹4,82,400</div>
+                    <div class="mt-2 text-xs text-slate-500">ScrapNet Fee (2.5%): <span class="font-mono font-semibold text-slate-700" id="kpi-commission-total">₹12,060</span></div>
+                </div>
+            </div>
+
+            <!-- Live Smart Bins Grid + Telemetry Chart -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                
+                <!-- Left 2 Cols: Live Smart Weighing Bases Inventory -->
+                <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                    <div class="p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div>
+                            <h2 class="text-lg font-bold text-slate-900">Smart Weighing Base Telemetry</h2>
+                            <p class="text-xs text-slate-500">Modular load-cell bases placed beneath existing factory collection bins</p>
+                        </div>
+                        <span class="text-xs font-mono text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200">Auto-Sync: Active</span>
+                    </div>
+
+                    <div id="bins-container" class="divide-y divide-slate-100">
+                        <!-- Populated dynamically via JS -->
+                    </div>
+                </div>
+
+                <!-- Right Col: Weight Accumulation & Material Breakdown Chart -->
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <h2 class="text-lg font-bold text-slate-900">Weight Accumulation</h2>
+                            <span class="text-xs font-mono text-slate-400">Last 7 Days</span>
+                        </div>
+                        <p class="text-xs text-slate-500 mb-4">Daily verified sensor weight logged across bays (kg)</p>
+                        
+                        <!-- Responsive SVG Bar Chart -->
+                        <div class="bg-slate-50 rounded-xl p-4 border border-slate-100">
+                            <svg id="weight-chart-svg" viewBox="0 0 320 180" class="w-full h-44 overflow-visible">
+                                <!-- Rendered via JS -->
+                            </svg>
+                        </div>
+                    </div>
+
+                    <!-- Sensor Health & Calibration Card -->
+                    <div class="mt-5 p-4 rounded-xl bg-slate-900 text-white">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-xs font-mono uppercase tracking-wider text-amber-400">IoT Edge Gateway</span>
+                            <span class="text-xs font-mono text-emerald-400">99.8% Uptime</span>
+                        </div>
+                        <p class="text-xs text-slate-300 leading-relaxed">
+                            Load cells transmit delta readings (&gt;2 kg change) over encrypted MQTT/HTTPS. Eliminates manual weighbridge manipulation and pilferage.
+                        </p>
+                        <button onclick="openSimulatorWithHighlight()" class="mt-3 w-full py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-amber-400 transition">
+                            Test Live Weight Drop in Simulator →
+                        </button>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+
+        <!-- ================================================================= -->
+        <!-- TAB 2: BUYER MARKETPLACE & BIDDING PORTAL (Step 6)                -->
+        <!-- ================================================================= -->
+        <div id="tab-marketplace" class="tab-view hidden space-y-6">
+            
+            <!-- Marketplace Header & Role Switcher -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">Verified B2B Scrap Marketplace</h1>
+                        <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800">IoT Weight Certified</span>
+                    </div>
+                    <p class="text-sm text-slate-500 mt-1">Approved recyclers bid on sensor-verified scrap lots. Factory managers review offers and close deals digitally.</p>
+                </div>
+
+                <!-- Interactive Perspective Toggle for Pitch Demo -->
+                <div class="bg-slate-100 p-1.5 rounded-xl flex items-center gap-1 border border-slate-200 self-start md:self-auto">
+                    <span class="text-[11px] font-semibold text-slate-500 px-2">View As:</span>
+                    <button onclick="setMarketplacePerspective('both')" id="role-both" class="role-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white shadow-sm transition">
+                        All Controls (Demo)
+                    </button>
+                    <button onclick="setMarketplacePerspective('buyer')" id="role-buyer" class="role-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition">
+                        Approved Buyer
+                    </button>
+                    <button onclick="setMarketplacePerspective('factory')" id="role-factory" class="role-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition">
+                        Factory Seller
+                    </button>
+                    <button onclick="openBridge()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 hover:bg-slate-700 text-white transition">
+                        Deal Bridge
+                    </button>
+                    <button onclick="openSnPay()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-700 hover:bg-emerald-600 text-white transition ml-1">
+                        Settlement Demo
+                    </button>
+                </div>
+            </div>
+
+            <!-- Active Scrap Listings Grid -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 grid grid-cols-2 md:grid-cols-5 gap-3 items-end mb-4">
+                <label class="text-[11px] font-semibold text-slate-600">Material category<select id="mf-cat" onchange="renderMarketplace()" class="mt-1 w-full rounded-lg border border-slate-300 px-2 py-2 text-sm"><option value="">All categories</option></select></label>
+                <label class="text-[11px] font-semibold text-slate-600">Max price (&#8377;/kg)<input id="mf-price" type="number" min="0" oninput="renderMarketplace()" placeholder="Any" class="mt-1 w-full rounded-lg border border-slate-300 px-2 py-2 text-sm"></label>
+                <label class="text-[11px] font-semibold text-slate-600">Min quantity (kg)<input id="mf-qty" type="number" min="0" oninput="renderMarketplace()" placeholder="Any" class="mt-1 w-full rounded-lg border border-slate-300 px-2 py-2 text-sm"></label>
+                <button onclick="['mf-cat','mf-price','mf-qty'].forEach(i=>document.getElementById(i).value='');renderMarketplace()" class="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold hover:bg-slate-50">Clear filters</button>
+                <span class="px-2 py-1 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold text-center">DEMO BIDDING &bull; SIMULATED BUYERS</span>
+            </div>
+            <div id="marketplace-lots-grid" class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <!-- Populated dynamically via JS -->
+            </div>
+
+        </div>
+
+        <!-- ================================================================= -->
+        <!-- TAB 3: SALE, COMMISSION & TRANSACTION RECORDS (Step 7)            -->
+        <!-- ================================================================= -->
+        <div id="tab-ledger" class="tab-view hidden space-y-6">
+            
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                    <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">Sale & Transaction Ledger</h1>
+                    <p class="text-sm text-slate-500 mt-0.5">Demo records (not a valid tax invoice) of completed scrap auctions, verified sensor weights, and ScrapNet commissions.</p>
+                </div>
+                <div class="flex items-center gap-3 bg-white px-4 py-2.5 rounded-xl border border-slate-200 shadow-sm">
+                    <div class="text-right">
+                        <div class="text-[10px] font-mono uppercase text-slate-400">ScrapNet Platform Revenue (2.5%)</div>
+                        <div class="text-lg font-mono font-extrabold text-emerald-600" id="ledger-commission-highlight">₹12,060</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"><b>DEMO INVOICE &ndash; NOT A VALID TAX INVOICE.</b> Sample data; GST shown at an illustrative 18% and does not imply tax compliance.</div>
+            <!-- Transactions Table -->
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-mono uppercase tracking-wider text-slate-500">
+                                <th class="py-3.5 px-4">Deal ID & Date</th>
+                                <th class="py-3.5 px-4">Scrap Material & Bay</th>
+                                <th class="py-3.5 px-4">IoT Verified Wt.</th>
+                                <th class="py-3.5 px-4">Winning Buyer</th>
+                                <th class="py-3.5 px-4">Gross Sale Value</th>
+                                <th class="py-3.5 px-4">ScrapNet Fee (2.5%)</th>
+                                <th class="py-3.5 px-4">GST (demo 18%) &amp; Total</th>
+                                <th class="py-3.5 px-4">Payment</th>
+                                <th class="py-3.5 px-4 text-right">Digital Record</th>
+                            </tr>
+                        </thead>
+                        <tbody id="ledger-table-body" class="divide-y divide-slate-100 text-sm">
+                            <!-- Populated dynamically via JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- TAB 5: SMART OPERATIONS -->
+        <div id="tab-operations" class="tab-view hidden space-y-6">
+            <div class="flex flex-col md:flex-row md:items-end justify-between gap-3">
+                <div><span class="text-xs font-bold uppercase tracking-widest text-emerald-700">ScrapNet v3.0 • Demo module</span>
+                    <h1 class="text-2xl font-extrabold text-slate-900 mt-1">Smart Bin Operations</h1>
+                    <p class="text-sm text-slate-500 mt-1">Monitor fill alerts, identify bins, document scrap quality and manage collections.</p></div>
+                <span class="text-xs px-3 py-2 rounded-full bg-amber-50 text-amber-800 border border-amber-200">Simulation data • Not connected to live hardware</span>
+            </div>
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+                    <div class="flex items-center justify-between mb-4"><div><h2 class="font-bold text-lg">Smart bin alerts</h2><p class="text-xs text-slate-500">80% = nearly full • 100% = full</p></div><span class="text-xs font-semibold text-emerald-700">AUTO CHECK</span></div>
+                    <div id="smart-alert-list" class="space-y-3"></div>
+                </section>
+                <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+                    <h2 class="font-bold text-lg">QR bin identification</h2><p class="text-xs text-slate-500 mb-4">Create a printable demo label for a bin. QR image needs an internet connection.</p>
+                    <div class="flex flex-wrap gap-2"><select id="qr-bin-select" class="border border-slate-300 rounded-lg px-3 py-2 text-sm flex-1 min-w-0"></select><button onclick="generateBinQR()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-semibold">Generate label</button></div>
+                    <div id="qr-label" class="mt-4 min-h-28 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 flex items-center gap-4"><div class="text-sm text-slate-500">Select a bin and generate its QR label.</div></div>
+                </section>
+                <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+                    <h2 class="font-bold text-lg">Scrap photo & quality record</h2><p class="text-xs text-slate-500 mb-4">Attach a photo and record the material condition before listing.</p>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><label class="text-xs font-semibold text-slate-600">Material category<select id="scrap-material" class="mt-1 w-full border border-slate-300 rounded-lg p-2.5 text-sm"><option>Ferrous metal</option><option>Non-ferrous metal</option><option>Plastic</option><option>Paper / cardboard</option><option>E-waste</option><option>Textile &amp; garment waste</option><option>Wood &amp; furniture waste</option><option>Rubber &amp; tyre waste</option><option>Glass waste</option><option>Construction &amp; demolition waste</option><option>Agricultural waste</option></select></label><label class="text-xs font-semibold text-slate-600">Quality condition<select id="scrap-quality" class="mt-1 w-full border border-slate-300 rounded-lg p-2.5 text-sm"><option>Grade A • Clean / sorted</option><option>Grade B • Mixed</option><option>Grade C • Contaminated</option></select></label></div>
+                    <label class="block mt-3 text-xs font-semibold text-slate-600">Upload scrap photo<input id="scrap-photo" type="file" accept="image/*" onchange="previewScrapPhoto(event)" class="mt-1 block w-full text-sm text-slate-600"></label>
+                    <div class="flex items-start gap-3 mt-3"><img id="scrap-photo-preview" class="hidden w-20 h-20 object-cover rounded-lg border border-slate-200" alt="Scrap photo preview"><div id="scrap-photo-note" class="text-xs text-slate-500">No photo selected yet.</div></div>
+                    <button onclick="saveScrapQuality()" class="mt-4 bg-slate-900 hover:bg-slate-800 text-white px-4 py-2 rounded-lg text-sm font-semibold">Save demo quality record</button><div id="quality-record-status" class="text-xs text-emerald-700 mt-2"></div>
+                </section>
+                <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+                    <div class="flex items-center justify-between gap-2"><div><h2 class="font-bold text-lg">Buyer verification</h2><p class="text-xs text-slate-500">Admin review status for marketplace demo buyers.</p></div><span class="text-xs px-2 py-1 rounded-full bg-blue-50 text-blue-700">ADMIN</span></div>
+                    <div id="buyer-verification-list" class="mt-4 space-y-3"></div>
+                </section>
+            </div>
+            <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2"><div><h2 class="font-bold text-lg">Pickup tracking</h2><p class="text-xs text-slate-500">Move a demo collection through its logistics stages.</p></div><span class="text-xs text-slate-500">DEMO CONSIGNMENT: PU-2048</span></div>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4"><div class="md:col-span-2"><div class="flex items-center justify-between text-xs text-slate-500 mb-2"><span>Factory pickup</span><span id="pickup-stage-label" class="font-bold text-emerald-700">Pickup scheduled</span></div><div class="h-2 rounded-full bg-slate-100 overflow-hidden"><div id="pickup-progress" class="h-full bg-emerald-500 rounded-full" style="width:25%"></div></div><div class="grid grid-cols-4 text-[10px] text-slate-500 mt-2"><span>Scheduled</span><span class="text-center">Collected</span><span class="text-center">In transit</span><span class="text-right">Delivered</span></div></div><div class="flex items-end"><button onclick="advancePickup()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg px-4 py-2.5 text-sm font-semibold">Advance pickup status</button></div></div>
+                <p class="text-xs text-slate-500 mt-3">Assigned demo buyer: Shree Balaji Recyclers • Vehicle: UP78 XX 2048</p>
+            </section>
+        </div>
+
+        <!-- TAB 6: ANALYTICS & SUSTAINABILITY -->
+        <div id="tab-impact" class="tab-view hidden space-y-6">
+            <div><span class="text-xs font-bold uppercase tracking-widest text-emerald-700">Management overview</span><h1 class="text-2xl font-extrabold text-slate-900 mt-1">Analytics & Sustainability Impact</h1><p class="text-sm text-slate-500 mt-1">A sample reporting view for factory managers and project evaluators.</p></div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4" id="impact-kpis"></div>
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5"><h2 class="font-bold text-lg">Material mix</h2><p class="text-xs text-slate-500 mb-4">Current demo inventory by material category.</p><div id="material-mix" class="space-y-4"></div></section>
+                <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5"><h2 class="font-bold text-lg">Estimated recycling impact</h2><p class="text-xs text-slate-500 mb-4">Illustrative estimate only; not an audited environmental claim.</p><div class="grid grid-cols-2 gap-3"><div class="rounded-xl bg-emerald-50 p-4"><div class="text-xs text-emerald-800">Scrap tracked</div><div id="impact-total-kg" class="text-2xl font-extrabold text-emerald-900 mt-1">—</div></div><div class="rounded-xl bg-teal-50 p-4"><div class="text-xs text-teal-800">Potential CO₂e avoided</div><div id="impact-co2" class="text-2xl font-extrabold text-teal-900 mt-1">—</div></div></div><p class="text-xs text-slate-500 mt-4">For this classroom demo, the estimate uses a placeholder factor of 0.5 kg CO₂e per kg of scrap. Replace it with material-specific, verified lifecycle factors before real-world reporting.</p></section>
+            </div>
+            <div class="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900"><strong>Prototype integrity note:</strong> All figures on this page are calculated from the sample bins and transactions already loaded in this demo. They are not real factory performance, verified savings or certified carbon accounting.</div>
+        </div>
+
+        <!-- ================================================================= -->
+        <!-- TAB 4: HOW SCRAPNET WORKS (Interactive 7-Step Flow Visualizer)    -->
+        <!-- ================================================================= -->
+        <div id="tab-architecture" class="tab-view hidden space-y-6">
+            
+            <div class="bg-slate-900 text-white rounded-3xl p-6 sm:p-8 border border-slate-800 shadow-xl">
+                <div class="max-w-3xl">
+                    <span class="px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-xs font-mono font-semibold">END-TO-END WORKFLOW</span>
+                    <h1 class="text-2xl sm:text-3xl font-extrabold mt-3 tracking-tight">How ScrapNet Works: From Shop Floor to Digital Settlement</h1>
+                    <p class="text-slate-300 text-sm sm:text-base mt-2 leading-relaxed">
+                        ScrapNet retrofits existing industrial scrap collection bins with modular IoT weighing bases—eliminating guesswork, manual logbooks, and opaque scrap dealer pricing. Click any step below to inspect the technology and trigger a live demo action.
+                    </p>
+                </div>
+
+                <!-- Interactive 7-Step Grid -->
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mt-8" id="seven-steps-grid">
+                    <!-- Populated via JS -->
+                </div>
+            </div>
+
+        </div>
+
+        <!-- ================================================================= -->
+        <!-- TAB: INDUSTRY DIRECTORY (Kanpur Nagar & Kanpur Dehat)             -->
+        <!-- ================================================================= -->
+        <div id="tab-investor" class="tab-view hidden space-y-6">
+            <div class="rounded-2xl bg-slate-900 text-white p-6">
+                <span class="text-xs font-bold uppercase tracking-widest text-emerald-400">Investor view &bull; classroom prototype</span>
+                <h1 class="text-2xl sm:text-3xl font-extrabold mt-1">From Waste Generation to Waste Monetisation.</h1>
+                <p class="text-sm text-slate-300 mt-2 max-w-3xl">ScrapNet helps factories monitor industrial scrap, sell it through competitive bidding, and understand waste with analytics. All figures are DEMO / SIMULATED DATA: no real customers, buyers, sensors or earnings.</p>
+                <div class="grid sm:grid-cols-3 gap-3 mt-5 text-sm">
+                    <div class="rounded-xl bg-slate-800 p-4"><b class="text-emerald-400">1. Waste Management</b><p class="text-slate-300 text-xs mt-1">Smart-bin weight and fill monitoring (simulated today).</p></div>
+                    <div class="rounded-xl bg-slate-800 p-4"><b class="text-amber-400">2. Waste Monetisation</b><p class="text-slate-300 text-xs mt-1">Marketplace and demo bidding between factories and buyers.</p></div>
+                    <div class="rounded-xl bg-slate-800 p-4"><b class="text-sky-400">3. Waste Intelligence</b><p class="text-slate-300 text-xs mt-1">Reports on generation, inventory, sales and recycling.</p></div>
+                </div>
+            </div>
+            <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+                <div class="flex flex-wrap items-center justify-between gap-2"><div><h2 class="font-bold text-lg">Live demo workflow</h2><p class="text-xs text-slate-500">Each step reads the same demo data used by the dashboard, marketplace and ledger.</p></div><button onclick="downloadDemoReport()" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">Download demo report (CSV)</button></div>
+                <ol id="inv-workflow" class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-4"></ol>
+            </section>
+            <div class="grid lg:grid-cols-2 gap-5">
+                <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5"><h2 class="font-bold text-lg">Monthly waste generated (kg)</h2><p class="text-xs text-slate-500 mb-3">Sample series; latest month uses live demo totals.</p><div id="inv-chart-waste"></div></section>
+                <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5"><h2 class="font-bold text-lg">Monthly sales revenue (&#8377;)</h2><p class="text-xs text-slate-500 mb-3">Sample series; latest month uses ledger totals.</p><div id="inv-chart-sales"></div></section>
+                <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5"><h2 class="font-bold text-lg">Material distribution</h2><p class="text-xs text-slate-500 mb-3">Share of current bin inventory by weight.</p><div id="inv-chart-mix" class="space-y-2"></div></section>
+                <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5"><h2 class="font-bold text-lg">Recycling performance &amp; inventory movement</h2><p class="text-xs text-slate-500 mb-3">Sold vs. still in inventory (demo).</p><div id="inv-movement"></div></section>
+            </div>
+            <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+                <div class="flex flex-wrap items-center gap-2"><h2 class="font-bold text-lg">Business model</h2><span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">PROPOSED REVENUE STREAMS &mdash; NOT EXISTING EARNINGS</span></div>
+                <div class="grid md:grid-cols-3 gap-4 mt-4 text-sm">
+                    <div class="rounded-xl border border-slate-200 p-4"><b>Factory subscription plans</b><p class="text-xs text-slate-600 mt-1">Tiered monthly plans for dashboard, analytics and reports. Pricing not yet decided.</p></div>
+                    <div class="rounded-xl border border-slate-200 p-4"><b>Commission on transactions</b><p class="text-xs text-slate-600 mt-1">Prototype assumes 2.5% of each successful sale (the rate used in this demo ledger).</p></div>
+                    <div class="rounded-xl border border-slate-200 p-4"><b>Smart bin services</b><p class="text-xs text-slate-600 mt-1">Installation and maintenance of weighing bases for participating factories.</p></div>
+                </div>
+            </section>
+            <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+                <h2 class="font-bold text-lg">ScrapNet &ndash; Our Development Roadmap</h2>
+                <div class="grid md:grid-cols-4 gap-4 mt-4 text-sm">
+                    <div class="rounded-xl border-2 border-emerald-500 p-4"><span class="text-[10px] font-bold text-emerald-700">STAGE 1 &bull; CURRENT &bull; COMPLETED</span><p class="text-xs text-slate-700 mt-2">Website prototype with factory dashboard, marketplace and bidding demonstration.</p></div>
+                    <div class="rounded-xl border border-dashed border-slate-300 p-4"><span class="text-[10px] font-bold text-slate-500">STAGE 2 &bull; NEXT &bull; PLANNED</span><p class="text-xs text-slate-700 mt-2">Real IoT smart bin integration using ESP32, load cell and weight sensors (HX711).</p></div>
+                    <div class="rounded-xl border border-dashed border-slate-300 p-4"><span class="text-[10px] font-bold text-slate-500">STAGE 3 &bull; PILOT &bull; PLANNED</span><p class="text-xs text-slate-700 mt-2">Testing with selected factories and verified scrap buyers.</p></div>
+                    <div class="rounded-xl border border-dashed border-slate-300 p-4"><span class="text-[10px] font-bold text-slate-500">STAGE 4 &bull; FUTURE &bull; PLANNED</span><p class="text-xs text-slate-700 mt-2">Automated waste monitoring, intelligent analytics and expansion to more industrial areas.</p></div>
+                </div>
+            </section>
+        </div>
+
+        <div id="tab-directory" class="tab-view hidden space-y-6">
+            <div class="flex flex-col md:flex-row md:items-end justify-between gap-3">
+                <div>
+                    <span class="text-xs font-bold uppercase tracking-widest text-emerald-700">Verified supplier &amp; buyer network</span>
+                    <h1 class="text-2xl font-extrabold text-slate-900 mt-1">Industry Directory — Kanpur Nagar &amp; Kanpur Dehat</h1>
+                    <p class="text-sm text-slate-500 mt-1">Industries currently operating in the district industrial areas, with company authorization, GST, licence and owner checks.</p>
+                </div>
+                <div class="flex items-center gap-3 bg-white px-4 py-2.5 rounded-xl border border-slate-200 shadow-sm">
+                    <span class="relative flex h-2.5 w-2.5"><span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span><span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span></span>
+                    <div>
+                        <div class="text-[10px] font-mono uppercase text-slate-400">Current time (IST)</div>
+                        <div id="dir-clock" class="text-sm font-mono font-extrabold text-slate-900">--:--:--</div>
+                        <div id="dir-date" class="text-[10px] text-slate-500"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="rounded-xl border border-amber-200 bg-amber-50 text-amber-900 text-xs px-4 py-3">
+                <b>Demo data &amp; demo verification.</b> Entries below are fictional samples. "Verify" checks the <i>format</i> of each number (GSTIN structure + checksum + UP state code, CIN/Udyam/LLPIN pattern, licence format, 10-digit owner mobile). It does not confirm the company is real. A live system must check the GST portal / GSP API, MCA, Udyam, UPPCB and the Factories Department, and confirm the owner by OTP.
+            </div>
+
+            <div id="dir-stats" class="grid grid-cols-2 md:grid-cols-4 gap-3"></div>
+
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 grid grid-cols-1 md:grid-cols-4 gap-3">
+                <input id="dir-search" oninput="renderDirectory()" placeholder="Search name, area, GSTIN, licence…" aria-label="Search directory" class="md:col-span-1 rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                <select id="dir-district" onchange="renderDirectory()" aria-label="District" class="rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                    <option value="">Both districts</option><option>Kanpur Nagar</option><option>Kanpur Dehat</option>
+                </select>
+                <select id="dir-sector" onchange="renderDirectory()" aria-label="Sector" class="rounded-lg border border-slate-300 px-3 py-2 text-sm"></select>
+                <select id="dir-status" onchange="renderDirectory()" aria-label="Verification status" class="rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                    <option value="">All verification status</option><option value="verified">Verified</option><option value="pending">Pending</option><option value="failed">Needs correction</option>
+                </select>
+            </div>
+
+            <div id="dir-list" class="grid grid-cols-1 lg:grid-cols-2 gap-4"></div>
+
+            <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+                <h2 class="font-bold text-lg">Register your industry</h2>
+                <p class="text-xs text-slate-500 mb-4">Add a unit to the directory. It is checked automatically and shown as Verified only if every credential passes.</p>
+                <form id="dir-form" onsubmit="return submitIndustry(event)" class="grid grid-cols-1 md:grid-cols-3 gap-3 text-sm" novalidate>
+                    <label class="block"><span class="text-xs font-semibold text-slate-600">Company / unit name</span><input name="name" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"></label>
+                    <label class="block"><span class="text-xs font-semibold text-slate-600">District</span><select name="district" id="dir-f-district" onchange="fillAreaOptions()" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"><option>Kanpur Nagar</option><option>Kanpur Dehat</option></select></label>
+                    <label class="block"><span class="text-xs font-semibold text-slate-600">Industrial area</span><select name="area" id="dir-f-area" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"></select></label>
+                    <label class="block"><span class="text-xs font-semibold text-slate-600">Sector</span><select name="sector" id="dir-f-sector" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"></select></label>
+                    <label class="block"><span class="text-xs font-semibold text-slate-600">Company authorization type</span><select name="authType" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"><option value="CIN">CIN (Company)</option><option value="LLPIN">LLPIN (LLP)</option><option value="UDYAM">Udyam Registration</option><option value="OTHER">Partnership / Proprietorship deed</option></select></label>
+                    <label class="block"><span class="text-xs font-semibold text-slate-600">Authorization no.</span><input name="authNo" required placeholder="e.g. U19115UP2015PTC070001" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono uppercase"></label>
+                    <label class="block"><span class="text-xs font-semibold text-slate-600">GST no. (GSTIN, 15 characters)</span><input name="gstin" required maxlength="15" placeholder="09AABCK1234F1Z5" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono uppercase"></label>
+                    <label class="block"><span class="text-xs font-semibold text-slate-600">Licence no. (Factory / UPPCB consent)</span><input name="licence" required placeholder="e.g. UP/KNP/FL/2021/0457" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono uppercase"></label>
+                    <label class="block"><span class="text-xs font-semibold text-slate-600">Owner name</span><input name="owner" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"></label>
+                    <label class="block"><span class="text-xs font-semibold text-slate-600">Owner mobile no.</span><input name="mobile" required inputmode="numeric" maxlength="10" placeholder="10-digit mobile" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono"></label>
+                    <div class="md:col-span-3 flex items-center gap-3">
+                        <button type="submit" class="px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-sm font-bold transition">Submit &amp; verify</button>
+                        <span id="dir-form-msg" class="text-xs text-slate-500"></span>
+                    </div>
+                </form>
+            </section>
+        </div>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="border-t border-slate-200 bg-white mt-12 py-6">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
+            <div class="flex items-center gap-2">
+                <span class="font-bold text-slate-800">ScrapNet Industrial IoT</span>
+                <span>•</span>
+                <span>Smart Weighing Base & Multi-Industry B2B Waste Exchange Prototype</span>
+            </div>
+            <div class="font-mono text-[11px] text-slate-400">
+                Telemetry Protocol: MQTT/TLS • Commission Model: 2.5% Per Closed Lot
+            </div>
+        </div>
+    </footer>
+
+    <!-- ===================================================================== -->
+    <!-- JAVASCRIPT APPLICATION LOGIC & STATE                                  -->
+    <!-- ===================================================================== -->
+    <script>
+        // --- 1. INITIAL REALISTIC INDUSTRIAL STATE ---
+        const COMMISSION_RATE = 0.025; // 2.5% ScrapNet transaction fee
+
+        let state = {
+            activeTab: 'dashboard',
+            simulatorOpen: true,
+            selectedSimBinId: 'BIN-101',
+            marketplacePerspective: 'both', // 'both' | 'buyer' | 'factory'
+            
+            // Smart Weighing Bases placed under existing factory bins
+            bins: [
+                {
+                    id: 'BIN-101',
+                    bay: 'Bay 1 • CNC Machining',
+                    material: 'Mild Steel Turnings (MS-Grade A)',
+                    category: 'Ferrous',
+                    weight: 840,
+                    capacity: 1000,
+                    ratePerKg: 42,
+                    status: 'Ready to List', // 'Collecting' | 'Ready to List' | 'Listed for Bidding'
+                    lastSync: 'Just now',
+                    batteryOrPower: 'AC + Li-Ion Backup (100%)',
+                    signal: 'Wi-Fi (-54 dBm)'
+                },
+                {
+                    id: 'BIN-102',
+                    bay: 'Bay 2 • Winding & Busbar',
+                    material: 'Bright Copper Wire Offcuts',
+                    category: 'Non-Ferrous',
+                    weight: 310,
+                    capacity: 500,
+                    ratePerKg: 745,
+                    status: 'Listed for Bidding',
+                    lastSync: '14 sec ago',
+                    batteryOrPower: 'AC + Li-Ion Backup (98%)',
+                    signal: '4G LTE (Strong)'
+                },
+                {
+                    id: 'BIN-103',
+                    bay: 'Bay 3 • Press & Stamping',
+                    material: 'Aluminum 6061 Sheet Scrap',
+                    category: 'Non-Ferrous',
+                    weight: 465,
+                    capacity: 600,
+                    ratePerKg: 192,
+                    status: 'Listed for Bidding',
+                    lastSync: '28 sec ago',
+                    batteryOrPower: 'AC + Li-Ion Backup (100%)',
+                    signal: 'Wi-Fi (-61 dBm)'
+                },
+                {
+                    id: 'BIN-104',
+                    bay: 'Bay 4 • Foundry Finishing',
+                    material: 'Cast Iron Borings',
+                    category: 'Ferrous',
+                    weight: 200,
+                    capacity: 1000,
+                    ratePerKg: 36,
+                    status: 'Collecting',
+                    lastSync: '1 min ago',
+                    batteryOrPower: 'AC + Li-Ion Backup (96%)',
+                    signal: 'Wi-Fi (-58 dBm)'
+                },
+                {
+                    id: 'BIN-105',
+                    bay: 'Bay 5 • Garment Cutting Unit',
+                    material: 'Cotton & Denim Fabric Cutting Waste',
+                    category: 'Textile & Garment',
+                    weight: 180,
+                    capacity: 300,
+                    ratePerKg: 18,
+                    status: 'Listed for Bidding',
+                    lastSync: 'Just now',
+                    batteryOrPower: 'AC + Li-Ion Backup (100%)',
+                    signal: 'Wi-Fi (-52 dBm)'
+                },
+                {
+                    id: 'BIN-106',
+                    bay: 'Bay 6 • Packaging Department',
+                    material: 'Corrugated Cardboard & Carton Waste',
+                    category: 'Paper & Packaging',
+                    weight: 420,
+                    capacity: 600,
+                    ratePerKg: 12,
+                    status: 'Listed for Bidding',
+                    lastSync: '22 sec ago',
+                    batteryOrPower: 'AC + Li-Ion Backup (99%)',
+                    signal: '4G LTE (Strong)'
+                },
+                {
+                    id: 'BIN-107',
+                    bay: 'Bay 7 • Furniture Workshop',
+                    material: 'Wood Offcuts & Sawdust',
+                    category: 'Wood & Furniture',
+                    weight: 95,
+                    capacity: 250,
+                    ratePerKg: 7,
+                    status: 'Collecting',
+                    lastSync: '45 sec ago',
+                    batteryOrPower: 'AC + Li-Ion Backup (97%)',
+                    signal: 'Wi-Fi (-60 dBm)'
+                }
+            ],
+
+            // Active Lots on the Buyer Marketplace
+            listings: [
+                {
+                    lotId: 'LOT-8841',
+                    binId: 'BIN-102',
+                    bay: 'Bay 2 • Winding & Busbar',
+                    material: 'Bright Copper Wire Offcuts',
+                    category: 'Non-Ferrous',
+                    verifiedWeight: 310,
+                    floorPricePerKg: 730,
+                    location: 'Kanpur Plant #04, Gate 2',
+                    listedAt: 'Today, 09:40 AM',
+                    sensorCertHash: '0x9F4C...E21A',
+                    bids: [
+                        { id: 'BID-1', buyerName: 'Apex Metalloys Pvt Ltd', rating: '4.9 ★', pricePerKg: 745, timestamp: '10:15 AM' },
+                        { id: 'BID-2', buyerName: 'Kanpur Copper & Brass Recyclers', rating: '4.7 ★', pricePerKg: 752, timestamp: '10:52 AM' }
+                    ]
+                },
+                {
+                    lotId: 'LOT-8842',
+                    binId: 'BIN-103',
+                    bay: 'Bay 3 • Press & Stamping',
+                    material: 'Aluminum 6061 Sheet Scrap',
+                    category: 'Non-Ferrous',
+                    verifiedWeight: 465,
+                    floorPricePerKg: 185,
+                    location: 'Kanpur Plant #04, Gate 1',
+                    listedAt: 'Today, 10:05 AM',
+                    sensorCertHash: '0x3B7D...89C0',
+                    bids: [
+                        { id: 'BID-3', buyerName: 'Hindalco Authorized Aggregators', rating: '4.8 ★', pricePerKg: 194, timestamp: '11:10 AM' }
+                    ]
+                },
+                {
+                    lotId: 'LOT-8843',
+                    binId: 'BIN-105',
+                    bay: 'Bay 5 • Garment Cutting Unit',
+                    material: 'Cotton & Denim Fabric Cutting Waste',
+                    category: 'Textile & Garment',
+                    verifiedWeight: 180,
+                    floorPricePerKg: 16,
+                    location: 'Kanpur Textile Unit, Gate 3',
+                    listedAt: 'Today, 11:20 AM',
+                    sensorCertHash: '0xTX5A...71BC',
+                    bids: [
+                        { id: 'BID-4', buyerName: 'GreenLoop Textile Recyclers', rating: '4.8 ★', pricePerKg: 19, timestamp: '11:35 AM' },
+                        { id: 'BID-5', buyerName: 'Circular Fabrics India', rating: '4.6 ★', pricePerKg: 18, timestamp: '11:48 AM' }
+                    ]
+                },
+                {
+                    lotId: 'LOT-8844',
+                    binId: 'BIN-106',
+                    bay: 'Bay 6 • Packaging Department',
+                    material: 'Corrugated Cardboard & Carton Waste',
+                    category: 'Paper & Packaging',
+                    verifiedWeight: 420,
+                    floorPricePerKg: 10,
+                    location: 'Kanpur Packaging Unit, Gate 1',
+                    listedAt: 'Today, 11:30 AM',
+                    sensorCertHash: '0xPK6B...82CD',
+                    bids: [
+                        { id: 'BID-6', buyerName: 'Shakti Paper Mills', rating: '4.7 ★', pricePerKg: 12, timestamp: '11:42 AM' }
+                    ]
+                }
+            ],
+
+            // Completed Sales & Commission Ledger
+            transactions: [
+                {
+                    dealId: 'TXN-5092',
+                    date: '10 Nov 2026',
+                    material: 'Mild Steel Punching Scrap',
+                    bay: 'Bay 1 • CNC Machining',
+                    weight: 980,
+                    buyer: 'Shree Balaji Steels & Rolling Mill',
+                    ratePerKg: 43,
+                    grossAmount: 42140,
+                    commission: 1054,
+                    status: 'Settled & Picked Up'
+                },
+                {
+                    dealId: 'TXN-5088',
+                    date: '06 Nov 2026',
+                    material: 'Brass Turning Chips',
+                    bay: 'Bay 2 • Winding & Busbar',
+                    weight: 420,
+                    buyer: 'Apex Metalloys Pvt Ltd',
+                    ratePerKg: 510,
+                    grossAmount: 214200,
+                    commission: 5355,
+                    status: 'Settled & Picked Up'
+                },
+                {
+                    dealId: 'TXN-5081',
+                    date: '01 Nov 2026',
+                    material: 'Stainless Steel 304 Offcuts',
+                    bay: 'Bay 3 • Press & Stamping',
+                    weight: 1290,
+                    buyer: 'Northern Alloy Recyclers',
+                    ratePerKg: 175,
+                    grossAmount: 226060,
+                    commission: 5651,
+                    status: 'Settled & Picked Up'
+                }
+            ],
+
+            // Historical 7-day accumulation chart data
+            dailyChart: [
+                { day: 'Fri', kg: 1120 },
+                { day: 'Sat', kg: 1340 },
+                { day: 'Sun', kg: 980 },
+                { day: 'Mon', kg: 1490 },
+                { day: 'Tue', kg: 1620 },
+                { day: 'Wed', kg: 1510 },
+                { day: 'Today', kg: 1815 }
+            ]
+        };
+
+        // Auction timer settings: each lot remains open for 10 minutes in this demo.
+        const DEFAULT_BIDDING_MINUTES = 10;
+        state.listings.forEach(lot => {
+            if (!lot.biddingEndsAt) lot.biddingEndsAt = Date.now() + DEFAULT_BIDDING_MINUTES * 60 * 1000;
+        });
+
+        function isBiddingOpen(lot) {
+            return Boolean(lot && lot.biddingEndsAt && Date.now() < lot.biddingEndsAt);
+        }
+
+        function formatBidTime(ms) {
+            const totalSeconds = Math.max(0, Math.floor(ms / 1000));
+            const minutes = Math.floor(totalSeconds / 60);
+            const seconds = totalSeconds % 60;
+            return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+        }
+
+        function updateBidCountdowns() {
+            let expiredNow = false;
+            document.querySelectorAll('[data-bid-deadline]').forEach(el => {
+                const remaining = Number(el.dataset.bidDeadline) - Date.now();
+                const open = remaining > 0;
+                el.textContent = open ? `Bidding closes in ${formatBidTime(remaining)}` : 'Bidding closed';
+                el.classList.toggle('text-emerald-300', open);
+                el.classList.toggle('text-rose-300', !open);
+                if (!open && !el.dataset.expiredRendered) {
+                    el.dataset.expiredRendered = '1';
+                    expiredNow = true;
+                }
+            });
+            if (expiredNow) renderMarketplace();
+        }
+
+        // 7-Step Architecture Data (Matching User's Exact Prompt)
+        const sevenStepsData = [
+            {
+                step: 1,
+                title: 'Existing Bin',
+                badge: 'Zero CapEx Disruption',
+                desc: 'The factory continues using its regular scrap collection bin without changing floor worker habits or replacing heavy containers.',
+                actionLabel: 'Inspect Bin on Base',
+                actionFn: () => openSimulatorWithHighlight()
+            },
+            {
+                step: 2,
+                title: 'Smart Base Installation',
+                badge: 'Modular Hardware',
+                desc: 'A rugged, modular weighing base is placed directly underneath the existing bin and calibrated for the expected industrial load.',
+                actionLabel: 'Calibrate / Tare Base',
+                actionFn: () => { openSimulatorWithHighlight(); showToast('Base calibration ready in simulator.', 'info'); }
+            },
+            {
+                step: 3,
+                title: 'Weight Measurement',
+                badge: 'Precision Load Cells',
+                desc: 'Industrial load cells continuously measure net scrap weight. The system records readings automatically when weight changes or at set intervals.',
+                actionLabel: 'Simulate +100 kg Drop',
+                actionFn: () => { openSimulatorWithHighlight(); injectScrapWeight(100); }
+            },
+            {
+                step: 4,
+                title: 'Data Transfer',
+                badge: 'Wi-Fi / Cellular IoT',
+                desc: 'An onboard controller transmits encrypted weight telemetry to a local display or cloud-based system over Wi-Fi or mobile data.',
+                actionLabel: 'View Live Telemetry',
+                actionFn: () => switchTab('dashboard')
+            },
+            {
+                step: 5,
+                title: 'Digital Dashboard',
+                badge: 'Factory Visibility',
+                desc: 'The factory team monitors real-time weight, material category, fill threshold alerts, collection history, and transaction records.',
+                actionLabel: 'Open Factory Dashboard',
+                actionFn: () => switchTab('dashboard')
+            },
+            {
+                step: 6,
+                title: 'Buyer Bidding',
+                badge: 'Competitive Price Discovery',
+                desc: 'When scrap is ready for sale, approved buyers view the sensor-verified listing and submit competitive offers through the marketplace.',
+                actionLabel: 'Enter Buyer Marketplace',
+                actionFn: () => switchTab('marketplace')
+            },
+            {
+                step: 7,
+                title: 'Sale & Records',
+                badge: '2.5% Commission Engine',
+                desc: 'The factory selects the winning offer, completes the sale, and keeps an auditable digital record while ScrapNet earns its agreed transaction commission.',
+                actionLabel: 'View Transaction Ledger',
+                actionFn: () => switchTab('ledger')
+            }
+        ];
+
+        // --- 2. CURRENCY & FORMATTING HELPERS ---
+        function formatINR(num) {
+            return '₹' + Math.round(num).toLocaleString('en-IN');
+        }
+
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const colors = {
+                success: 'bg-slate-900 border-emerald-500 text-white',
+                amber: 'bg-slate-900 border-amber-500 text-white',
+                info: 'bg-slate-800 border-slate-600 text-slate-100'
+            };
+            const dotColor = type === 'success' ? 'bg-emerald-400' : (type === 'amber' ? 'bg-amber-400' : 'bg-blue-400');
+
+            toast.className = `pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-xl border-l-4 shadow-xl text-xs sm:text-sm font-medium transition-all transform translate-y-2 opacity-0 ${colors[type] || colors.success}`;
+            toast.innerHTML = `
+                <span class="w-2 h-2 rounded-full flex-shrink-0 ${dotColor}"></span>
+                <span class="flex-1">${message}</span>
+            `;
+            container.appendChild(toast);
+            
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3400);
+        }
+
+        // --- 3. NAVIGATION & VIEW SWITCHING ---
+        function switchTab(tabName) {
+            state.activeTab = tabName;
+            
+            // Hide all tab views
+            document.querySelectorAll('.tab-view').forEach(el => el.classList.add('hidden'));
+            document.getElementById(`tab-${tabName}`).classList.remove('hidden');
+
+            // Update desktop nav buttons
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                btn.classList.remove('bg-slate-700', 'text-white', 'shadow-sm', 'font-semibold');
+                btn.classList.add('text-slate-300', 'font-medium');
+            });
+            const activeNav = document.getElementById(`nav-${tabName}`);
+            if (activeNav) {
+                activeNav.classList.add('bg-slate-700', 'text-white', 'shadow-sm', 'font-semibold');
+                activeNav.classList.remove('text-slate-300', 'font-medium');
+            }
+
+            // Update mobile nav buttons
+            document.querySelectorAll('.m-nav-btn').forEach(btn => {
+                btn.classList.remove('bg-slate-700', 'text-white', 'font-semibold');
+                btn.classList.add('bg-slate-800', 'text-slate-300', 'font-medium');
+            });
+            const activeMNav = document.getElementById(`m-nav-${tabName}`);
+            if (activeMNav) {
+                activeMNav.classList.add('bg-slate-700', 'text-white', 'font-semibold');
+                activeMNav.classList.remove('bg-slate-800', 'text-slate-300', 'font-medium');
+            }
+
+            applyDashboardOnlyPanels();
+            renderAll();
+        }
+
+        // Simulator drawer, its header toggle and the System Flow banner belong to the Dashboard only
+        function applyDashboardOnlyPanels() {
+            const onDash = state.activeTab === 'dashboard';
+            const panel = document.getElementById('iot-simulator-panel');
+            const banner = document.getElementById('system-flow-banner');
+            const btn = document.getElementById('sim-toggle-btn');
+            if (panel) panel.classList.toggle('hidden', !onDash || !state.simulatorOpen);
+            if (banner) banner.classList.toggle('hidden', !onDash);
+            if (btn) btn.classList.toggle('hidden', !onDash);
+        }
+
+        function toggleSimulatorDrawer() {
+            if (state.activeTab !== 'dashboard') { switchTab('dashboard'); return; }
+            state.simulatorOpen = !state.simulatorOpen;
+            const panel = document.getElementById('iot-simulator-panel');
+            if (state.simulatorOpen) {
+                panel.classList.remove('hidden');
+            } else {
+                panel.classList.add('hidden');
+            }
+        }
+
+        function openSimulatorWithHighlight() {
+            state.simulatorOpen = true;
+            if (state.activeTab !== 'dashboard') switchTab('dashboard');
+            const panel = document.getElementById('iot-simulator-panel');
+            panel.classList.remove('hidden');
+            panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+
+        // --- 4. IoT SMART BASE SIMULATOR LOGIC (Steps 1–4) ---
+        function populateSimulatorSelector() {
+            const select = document.getElementById('sim-bin-selector');
+            select.innerHTML = state.bins.map(bin => `
+                <option value="${bin.id}" ${bin.id === state.selectedSimBinId ? 'selected' : ''}>
+                    ${bin.id} (${bin.material.split(' ')[0]} ${bin.material.split(' ')[1]})
+                </option>
+            `).join('');
+        }
+
+        function onSimBinChange() {
+            state.selectedSimBinId = document.getElementById('sim-bin-selector').value;
+            renderSimulator();
+        }
+
+        function getSelectedSimBin() {
+            return state.bins.find(b => b.id === state.selectedSimBinId) || state.bins[0];
+        }
+
+        function injectScrapWeight(deltaKg) {
+            const bin = getSelectedSimBin();
+            if (!bin) return;
+
+            const newWeight = Math.min(bin.capacity, Math.max(0, bin.weight + deltaKg));
+            setSimulatorWeight(newWeight);
+            
+            // Visual telemetry packet flash
+            const pkt = document.getElementById('sim-sensor-packet');
+            pkt.textContent = `TX: +${deltaKg}kg SENT`;
+            pkt.classList.add('bg-amber-500', 'text-slate-950');
+            setTimeout(() => {
+                pkt.textContent = 'TX: OK (12ms)';
+                pkt.classList.remove('bg-amber-500', 'text-slate-950');
+            }, 800);
+
+            showToast(`IoT Base ${bin.id}: Recorded +${deltaKg} kg (${bin.material}). Synced to Dashboard.`, 'success');
+        }
+
+        function setSimulatorWeight(val) {
+            const bin = getSelectedSimBin();
+            if (!bin) return;
+
+            bin.weight = parseInt(val, 10);
+            bin.lastSync = 'Just now';
+
+            // Auto-update bin status based on fill threshold (>= 75% ready to list unless already listed)
+            const fillRatio = bin.weight / bin.capacity;
+            if (bin.status !== 'Listed for Bidding') {
+                bin.status = fillRatio >= 0.70 ? 'Ready to List' : 'Collecting';
+            }
+
+            // If this bin is currently listed on the marketplace, sync its verified sensor weight live!
+            const activeListing = state.listings.find(l => l.binId === bin.id);
+            if (activeListing) {
+                activeListing.verifiedWeight = bin.weight;
+            }
+
+            // Update Today's bar in chart
+            const totalLiveKg = state.bins.reduce((sum, b) => sum + b.weight, 0);
+            state.dailyChart[state.dailyChart.length - 1].kg = totalLiveKg;
+
+            renderAll();
+        }
+
+        function tareSimulatorBin() {
+            const bin = getSelectedSimBin();
+            if (!bin) return;
+            if (bin.status === 'Listed for Bidding') {
+                showToast(`Cannot tare ${bin.id} while actively listed on Marketplace.`, 'amber');
+                return;
+            }
+            setSimulatorWeight(0);
+            showToast(`Smart Base ${bin.id} calibrated & tared to 0 kg.`, 'info');
+        }
+
+        function renderSimulator() {
+            populateSimulatorSelector();
+            const bin = getSelectedSimBin();
+            if (!bin) return;
+
+            const pct = Math.min(100, Math.round((bin.weight / bin.capacity) * 100));
+            const estVal = bin.weight * bin.ratePerKg;
+
+            document.getElementById('sim-weight-readout').textContent = bin.weight.toLocaleString('en-IN');
+            document.getElementById('sim-fill-pct').textContent = pct;
+            document.getElementById('sim-est-value').textContent = formatINR(estVal);
+            document.getElementById('sim-max-cap').textContent = bin.capacity;
+
+            const slider = document.getElementById('sim-weight-slider');
+            slider.max = bin.capacity;
+            slider.value = bin.weight;
+
+            document.getElementById('sim-progress-bar').style.width = `${pct}%`;
+
+            // Update SVG bin visual fill height (y from 66 up to 20)
+            const maxFillHeight = 46;
+            const currentHeight = Math.max(2, Math.round((pct / 100) * maxFillHeight));
+            const newY = 66 - currentHeight;
+            const svgFill = document.getElementById('svg-scrap-fill');
+            if (svgFill) {
+                svgFill.setAttribute('y', newY);
+                svgFill.setAttribute('height', currentHeight);
+            }
+        }
+
+        // --- 5. FACTORY DASHBOARD RENDERING & ACTIONS (Step 5) ---
+        function renderDashboard() {
+            // Calculate KPIs
+            const totalWeight = state.bins.reduce((acc, b) => acc + b.weight, 0);
+            const totalEstValue = state.bins.reduce((acc, b) => acc + (b.weight * b.ratePerKg), 0);
+            const completedSalesTotal = state.transactions.reduce((acc, t) => acc + t.grossAmount, 0);
+            const commissionTotal = state.transactions.reduce((acc, t) => acc + t.commission, 0);
+
+            document.getElementById('kpi-total-weight').textContent = `${totalWeight.toLocaleString('en-IN')} kg`;
+            document.getElementById('kpi-total-value').textContent = formatINR(totalEstValue);
+            document.getElementById('kpi-active-lots').textContent = `${state.listings.length} Lot${state.listings.length === 1 ? '' : 's'}`;
+            document.getElementById('kpi-completed-sales').textContent = formatINR(completedSalesTotal);
+            document.getElementById('kpi-commission-total').textContent = formatINR(commissionTotal);
+            document.getElementById('badge-active-lots').textContent = state.listings.length;
+
+            // Render Bins List
+            const binsContainer = document.getElementById('bins-container');
+            binsContainer.innerHTML = state.bins.map(bin => {
+                const pct = Math.min(100, Math.round((bin.weight / bin.capacity) * 100));
+                const estVal = bin.weight * bin.ratePerKg;
+
+                let statusBadge = '';
+                let actionBtn = '';
+
+                if (bin.status === 'Listed for Bidding') {
+                    statusBadge = `<span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-blue-100 text-blue-800">● Live on Marketplace</span>`;
+                    actionBtn = `<button onclick="switchTab('marketplace')" class="px-3.5 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-bold transition">View Bids →</button>`;
+                } else if (bin.status === 'Ready to List' || pct >= 70) {
+                    statusBadge = `<span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800">⚡ Threshold Reached (${pct}%)</span>`;
+                    actionBtn = `<button onclick="listBinForBidding('${bin.id}')" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold shadow-sm transition">List for Bidding</button>`;
+                } else {
+                    statusBadge = `<span class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600">Accumulating (${pct}%)</span>`;
+                    actionBtn = `<button onclick="listBinForBidding('${bin.id}')" ${bin.weight < 50 ? 'disabled' : ''} class="px-3.5 py-2 rounded-xl border border-slate-200 hover:border-slate-900 text-slate-700 disabled:opacity-40 text-xs font-semibold transition">List Early</button>`;
+                }
+
+                return `
+                    <div class="p-4 sm:p-5 hover:bg-slate-50/80 transition flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div class="space-y-1.5 flex-1">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span class="font-mono text-xs font-bold px-2 py-0.5 rounded bg-slate-900 text-white">${bin.id}</span>
+                                <span class="text-xs font-semibold text-slate-500">${bin.bay}</span>
+                                ${statusBadge}
+                            </div>
+                            <h3 class="text-base font-bold text-slate-900">${bin.material}</h3>
+                            <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
+                                <span>Category: <strong class="text-slate-700">${bin.category}</strong></span>
+                                <span>Signal: <span class="font-mono text-emerald-700">${bin.signal}</span></span>
+                                <span>Synced: <span class="font-mono">${bin.lastSync}</span></span>
+                            </div>
+                            <!-- Mini Fill Bar -->
+                            <div class="w-full max-w-xs bg-slate-200 rounded-full h-1.5 mt-1">
+                                <div class="h-1.5 rounded-full ${pct >= 75 ? 'bg-amber-500' : 'bg-emerald-500'}" style="width: ${pct}%"></div>
+                            </div>
+                        </div>
+
+                        <div class="flex sm:flex-col items-center sm:items-end justify-between gap-2 border-t sm:border-t-0 pt-3 sm:pt-0 border-slate-100">
+                            <div class="text-left sm:text-right">
+                                <div class="text-xl font-mono font-extrabold text-slate-900">${bin.weight.toLocaleString('en-IN')} <span class="text-xs font-normal text-slate-500">/ ${bin.capacity} kg</span></div>
+                                <div class="text-xs font-mono font-semibold text-emerald-700">Est. ${formatINR(estVal)} <span class="text-slate-400">(@ ₹${bin.ratePerKg}/kg)</span></div>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <button onclick="selectBinInSimulator('${bin.id}')" title="Load in IoT Simulator" class="p-2 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-600 text-xs font-mono">
+                                    ⚖️ Sim
+                                </button>
+                                ${actionBtn}
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            renderWeightChart();
+        }
+
+        function selectBinInSimulator(binId) {
+            state.selectedSimBinId = binId;
+            openSimulatorWithHighlight();
+            renderSimulator();
+        }
+
+        function listBinForBidding(binId) {
+            const bin = state.bins.find(b => b.id === binId);
+            if (!bin || bin.weight <= 0) {
+                showToast('Cannot list an empty bin. Add scrap in the IoT Simulator first.', 'amber');
+                return;
+            }
+
+            // Check if already listed
+            if (state.listings.some(l => l.binId === binId)) {
+                switchTab('marketplace');
+                return;
+            }
+
+            bin.status = 'Listed for Bidding';
+            const newLotId = 'LOT-' + Math.floor(8843 + Math.random() * 100);
+            const floorPrice = Math.max(10, bin.ratePerKg - 3);
+            bridgeLog(newLotId, 'IoT Sensor', 'Weight certified', `${bin.weight} kg of ${bin.material} measured at ${bin.bay}`);
+            bridgeLog(newLotId, 'Factory', 'Lot listed for bidding', `Floor price ₹${floorPrice}/kg`);
+
+            state.listings.unshift({
+                lotId: newLotId,
+                binId: bin.id,
+                bay: bin.bay,
+                material: bin.material,
+                category: bin.category,
+                verifiedWeight: bin.weight,
+                floorPricePerKg: floorPrice,
+                location: 'Kanpur Plant #04, Gate 3',
+                listedAt: 'Just now',
+                biddingEndsAt: Date.now() + DEFAULT_BIDDING_MINUTES * 60 * 1000,
+                sensorCertHash: '0x' + Math.random().toString(16).substring(2, 6).toUpperCase() + '...' + Math.random().toString(16).substring(2, 6).toUpperCase(),
+                bids: [
+                    {
+                        id: 'BID-' + Date.now(),
+                        buyerName: 'Ganges Green Recyclers Ltd',
+                        rating: '4.8 ★',
+                        pricePerKg: bin.ratePerKg,
+                        timestamp: 'Just now'
+                    }
+                ]
+            });
+
+            showToast(`${bin.id} (${bin.weight} kg ${bin.material}) listed on Buyer Marketplace as ${newLotId}!`, 'success');
+            switchTab('marketplace');
+        }
+
+        function renderWeightChart() {
+            const svg = document.getElementById('weight-chart-svg');
+            if (!svg) return;
+
+            const maxVal = Math.max(...state.dailyChart.map(d => d.kg), 2000);
+            const barWidth = 28;
+            const gap = 16;
+            const chartHeight = 130;
+
+            svg.innerHTML = state.dailyChart.map((d, idx) => {
+                const x = 14 + idx * (barWidth + gap);
+                const h = Math.max(8, Math.round((d.kg / maxVal) * chartHeight));
+                const y = 145 - h;
+                const isToday = idx === state.dailyChart.length - 1;
+
+                return `
+                    <g>
+                        <rect x="${x}" y="${y}" width="${barWidth}" height="${h}" rx="6" fill="${isToday ? '#10b981' : '#cbd5e1'}" />
+                        <text x="${x + barWidth / 2}" y="${y - 6}" text-anchor="middle" font-size="9" font-family="monospace" font-weight="bold" fill="${isToday ? '#047857' : '#64748b'}">${d.kg}</text>
+                        <text x="${x + barWidth / 2}" y="165" text-anchor="middle" font-size="10" font-family="sans-serif" font-weight="${isToday ? 'bold' : 'normal'}" fill="${isToday ? '#0f172a' : '#64748b'}">${d.day}</text>
+                    </g>
+                `;
+            }).join('');
+        }
+
+        // --- 6. BUYER MARKETPLACE & BIDDING RENDERING (Step 6) ---
+        function setMarketplacePerspective(role) {
+            state.marketplacePerspective = role;
+            document.querySelectorAll('.role-btn').forEach(btn => {
+                btn.classList.remove('bg-slate-900', 'text-white', 'shadow-sm');
+                btn.classList.add('text-slate-600');
+            });
+            const activeBtn = document.getElementById(`role-${role}`);
+            if (activeBtn) {
+                activeBtn.classList.add('bg-slate-900', 'text-white', 'shadow-sm');
+                activeBtn.classList.remove('text-slate-600');
+            }
+            renderMarketplace();
+        }
+
+        function renderMarketplaceBase() {
+            const grid = document.getElementById('marketplace-lots-grid');
+            if (!grid) return;
+
+            if (state.listings.length === 0) {
+                grid.innerHTML = `
+                    <div class="col-span-full bg-white rounded-2xl border border-slate-200 p-12 text-center">
+                        <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4"/></svg>
+                        </div>
+                        <h3 class="text-lg font-bold text-slate-900">No Active Scrap Lots Listed</h3>
+                        <p class="text-sm text-slate-500 mt-1 max-w-md mx-auto">All current lots have been sold! Go to the Factory Dashboard to list another smart bin for buyer bidding.</p>
+                        <button onclick="switchTab('dashboard')" class="mt-4 px-4 py-2 rounded-xl bg-slate-900 text-white text-sm font-semibold">Go to Factory Dashboard</button>
+                    </div>
+                `;
+                return;
+            }
+
+            const showBuyerAction = state.marketplacePerspective === 'both' || state.marketplacePerspective === 'buyer';
+            const showFactoryAction = state.marketplacePerspective === 'both' || state.marketplacePerspective === 'factory';
+
+            grid.innerHTML = state.listings.map(lot => {
+                // Sort bids descending by pricePerKg
+                const sortedBids = [...lot.bids].sort((a, b) => b.pricePerKg - a.pricePerKg);
+                const highestBid = sortedBids[0];
+                const highestTotal = highestBid ? highestBid.pricePerKg * lot.verifiedWeight : lot.floorPricePerKg * lot.verifiedWeight;
+
+                return `
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col justify-between">
+                        <div>
+                            <!-- Top Lot Header -->
+                            <div class="p-5 bg-slate-900 text-white">
+                                <div class="flex items-center justify-between gap-2 mb-2">
+                                    <div class="flex items-center gap-2">
+                                        <span class="font-mono text-xs font-bold px-2.5 py-0.5 rounded bg-amber-500 text-slate-950">${lot.lotId}</span>
+                                        <span class="text-xs font-mono text-emerald-400 flex items-center gap-1">
+                                            ✓ IoT Certified (${lot.binId})
+                                        </span>
+                                    </div>
+                                    <div class="text-right">
+                                        <div class="text-[11px] font-mono text-slate-400">${lot.listedAt}</div>
+                                        <div data-bid-deadline="${lot.biddingEndsAt}" class="text-[11px] font-bold text-emerald-300 mt-1">${isBiddingOpen(lot) ? `Bidding closes in ${formatBidTime(lot.biddingEndsAt - Date.now())}` : 'Bidding closed'}</div>
+                                    </div>
+                                </div>
+                                <h3 class="text-lg font-bold text-white">${lot.material}</h3>
+                                ${snLotStrip(lot)}
+                                <p class="text-xs text-slate-400 mt-0.5">${lot.location} • Hash: <span class="font-mono">${lot.sensorCertHash}</span></p>
+
+                                <!-- Key Lot Metrics -->
+                                <div class="grid grid-cols-3 gap-2 mt-4 pt-3 border-t border-slate-800">
+                                    <div>
+                                        <div class="text-[10px] font-mono uppercase text-slate-400">Sensor Weight</div>
+                                        <div class="text-base sm:text-lg font-mono font-bold text-emerald-400">${lot.verifiedWeight.toLocaleString('en-IN')} kg</div>
+                                    </div>
+                                    <div>
+                                        <div class="text-[10px] font-mono uppercase text-slate-400">Floor Rate</div>
+                                        <div class="text-base sm:text-lg font-mono font-bold text-slate-200">₹${lot.floorPricePerKg}/kg</div>
+                                    </div>
+                                    <div>
+                                        <div class="text-[10px] font-mono uppercase text-slate-400">Top Offer</div>
+                                        <div class="text-base sm:text-lg font-mono font-bold text-amber-400">${formatINR(highestTotal)}</div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Bids Leaderboard -->
+                            <div class="p-5">
+                                <div class="flex items-center justify-between mb-3">
+                                    <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Approved Buyer Offers (${sortedBids.length})</span>
+                                    <span class="text-[11px] text-slate-400">2.5% ScrapNet Fee applies on close</span>
+                                </div>
+
+                                <div class="space-y-2.5">
+                                    ${sortedBids.map((bid, idx) => {
+                                        const totalOffer = bid.pricePerKg * lot.verifiedWeight;
+                                        const isTop = idx === 0;
+                                        return `
+                                            <div class="p-3 rounded-xl border ${isTop ? 'border-emerald-300 bg-emerald-50/50' : 'border-slate-200 bg-slate-50'} flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                                <div>
+                                                    <div class="flex items-center gap-2">
+                                                        ${isTop ? '<span class="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-bold uppercase">Highest</span>' : ''}
+                                                        <span class="text-sm font-bold text-slate-900">${bid.buyerName}</span>
+                                                        <span class="text-xs text-amber-600 font-semibold">${bid.rating}</span>
+                                                    </div>
+                                                    <div class="text-xs text-slate-500 mt-0.5">
+                                                        Rate: <strong class="font-mono text-slate-800">₹${bid.pricePerKg}/kg</strong> • Submitted ${bid.timestamp}
+                                                    </div>
+                                                </div>
+
+                                                <div class="flex items-center justify-between sm:justify-end gap-3">
+                                                    <div class="text-left sm:text-right">
+                                                        <div class="text-base font-mono font-extrabold text-slate-900">${formatINR(totalOffer)}</div>
+                                                        <div class="text-[10px] font-mono text-slate-500">Net to Factory: ${formatINR(totalOffer * (1 - COMMISSION_RATE))}</div>
+                                                    </div>
+                                                    ${showFactoryAction ? `
+                                                        <button onclick="acceptBuyerOffer('${lot.lotId}', '${bid.id}')" class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-emerald-600 text-white text-xs font-bold shadow-sm transition whitespace-nowrap">
+                                                            Accept Offer
+                                                        </button>
+                                                    ` : ''}
+                                                </div>
+                                            </div>
+                                        `;
+                                    }).join('')}
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Bottom Buyer Action Bar -->
+                        ${showBuyerAction ? `
+                            <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-3">
+                                <span class="text-xs text-slate-500">${isBiddingOpen(lot) ? 'Verified KYC Recycler? Bids close when the timer reaches zero.' : 'Bidding period has ended for this lot.'}</span>
+                                ${isBiddingOpen(lot) ? `
+                                    <button onclick="openPlaceBidModal('${lot.lotId}')" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold shadow-sm transition">
+                                        + Submit Buyer Bid
+                                    </button>
+                                ` : '<span class="px-4 py-2 rounded-xl bg-slate-200 text-slate-500 text-xs font-bold">Bidding Closed</span>'}
+                            </div>
+                        ` : ''}
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // --- 7. ACCEPT OFFER & COMPLETE SALE (Step 7) ---
+        function acceptBuyerOffer(lotId, bidId) {
+            const lotIndex = state.listings.findIndex(l => l.lotId === lotId);
+            if (lotIndex === -1) return;
+
+            const lot = state.listings[lotIndex];
+            const winningBid = lot.bids.find(b => b.id === bidId);
+            if (!winningBid) return;
+
+            const grossAmount = winningBid.pricePerKg * lot.verifiedWeight;
+            const commission = Math.round(grossAmount * COMMISSION_RATE);
+
+            // 1. Log transaction in permanent ledger
+            const newTxn = {
+                dealId: 'TXN-' + Math.floor(5100 + Math.random() * 899),
+                date: '12 Nov 2026 (Today)',
+                material: lot.material,
+                materialQuality: (latestScrapQuality && lot.category && latestScrapQuality.material.toLowerCase().includes(lot.category.toLowerCase())) ? latestScrapQuality.quality : 'Grade A • Clean / Sorted (demo)',
+                gstRate: 18, // Illustrative demo rate; confirm actual rate from HSN classification
+                bay: lot.bay,
+                weight: lot.verifiedWeight,
+                buyer: winningBid.buyerName,
+                ratePerKg: winningBid.pricePerKg,
+                grossAmount: grossAmount,
+                commission: commission,
+                status: 'Sale Confirmed • Pickup Scheduled'
+            };
+            state.transactions.unshift(newTxn);
+            newTxn.lotId = lotId;
+            bridgeLog(lotId, 'Factory', 'Offer accepted', `${winningBid.buyerName} selected at ₹${winningBid.pricePerKg}/kg (${formatINR(grossAmount)})`);
+
+            // 2. Remove lot from active marketplace
+            state.listings.splice(lotIndex, 1);
+
+            // 3. Reset the smart bin weight (picked up by buyer) & set status back to Collecting
+            const bin = state.bins.find(b => b.id === lot.binId);
+            if (bin) {
+                bin.weight = 0;
+                bin.status = 'Collecting';
+                bin.lastSync = 'Reset after pickup';
+            }
+
+            // Update chart today value
+            const totalLiveKg = state.bins.reduce((sum, b) => sum + b.weight, 0);
+            state.dailyChart[state.dailyChart.length - 1].kg = totalLiveKg;
+
+            showToast(`Deal Closed (${newTxn.dealId})! Sold to ${winningBid.buyerName} for ${formatINR(grossAmount)}. ScrapNet earned ${formatINR(commission)}.`, 'success');
+            switchTab('ledger');
+        }
+
+        // --- 8. LEDGER & DIGITAL RECEIPT RENDERING ---
+        function renderLedger() {
+            const commissionTotal = state.transactions.reduce((acc, t) => acc + t.commission, 0);
+            document.getElementById('ledger-commission-highlight').textContent = formatINR(commissionTotal);
+
+            const tbody = document.getElementById('ledger-table-body');
+            tbody.innerHTML = state.transactions.map(txn => `
+                <tr class="hover:bg-slate-50 transition">
+                    <td class="py-4 px-4">
+                        <div class="font-mono font-bold text-slate-900 text-xs">${txn.dealId}</div>
+                        <div class="text-xs text-slate-500">${txn.date}</div>
+                    </td>
+                    <td class="py-4 px-4">
+                        <div class="font-semibold text-slate-900">${txn.material}</div>
+                        <div class="text-xs text-slate-500">${snGroup(txn.material)} &bull; Plant #04, Kanpur (demo factory) &bull; ${txn.bay}</div>
+                    </td>
+                    <td class="py-4 px-4 font-mono font-bold text-slate-800">
+                        ${txn.weight.toLocaleString('en-IN')} kg
+                    </td>
+                    <td class="py-4 px-4">
+                        <div class="font-medium text-slate-900">${txn.buyer}</div>
+                        <div class="text-[11px] font-mono text-emerald-700">@ ₹${txn.ratePerKg}/kg</div>
+                    </td>
+                    <td class="py-4 px-4 font-mono font-extrabold text-slate-900">
+                        ${formatINR(txn.grossAmount)}
+                    </td>
+                    <td class="py-4 px-4">
+                        <span class="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 font-mono font-bold text-xs text-emerald-700">
+                            +${formatINR(txn.commission)}
+                        </span>
+                    </td>
+                    <td class="py-4 px-4 text-xs"><div class="font-mono">GST \u20B9${Math.round(txn.grossAmount*0.18).toLocaleString('en-IN')}</div><div class="font-mono font-bold">Total ${formatINR(Math.round(txn.grossAmount*1.18))}</div><div class="text-[10px] text-amber-700">Illustrative only</div></td>
+                    <td class="py-4 px-4 text-xs"><span class="px-2 py-1 rounded-lg ${/settled|released|paid/i.test(txn.status||'')?'bg-emerald-50 text-emerald-700':'bg-amber-50 text-amber-800'} font-semibold">${/settled|released|paid/i.test(txn.status||'')?'Paid (demo)':'Pending'}</span></td>
+                    <td class="py-4 px-4 text-right">
+                        <button onclick="openBridge('${txn.lotId || ''}')" class="mr-1.5 px-3 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:border-emerald-600 text-xs font-semibold text-emerald-800 transition">
+                            Deal Bridge
+                        </button>
+                        <button onclick="openReceiptModal('${txn.dealId}')" class="px-3 py-1.5 rounded-lg border border-slate-200 hover:border-slate-900 text-xs font-semibold text-slate-700 transition">
+                            Digital Receipt
+                        </button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        // --- 9. 7-STEP ARCHITECTURE VIEW RENDERING ---
+        function renderArchitecture() {
+            const grid = document.getElementById('seven-steps-grid');
+            grid.innerHTML = sevenStepsData.map((item, index) => `
+                <div class="bg-slate-850 rounded-2xl p-5 border border-slate-700/80 hover:border-emerald-500/70 transition flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between mb-3">
+                            <span class="w-8 h-8 rounded-lg bg-emerald-500 text-slate-950 font-mono font-extrabold text-sm flex items-center justify-center">
+                                ${item.step}
+                            </span>
+                            <span class="text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-slate-800 text-amber-400 border border-slate-700">
+                                ${item.badge}
+                            </span>
+                        </div>
+                        <h3 class="text-lg font-bold text-white">${item.title}</h3>
+                        <p class="text-xs text-slate-300 mt-2 leading-relaxed">${item.desc}</p>
+                    </div>
+                    <button onclick="triggerArchitectureStep(${index})" class="mt-4 w-full py-2 px-3 rounded-xl bg-slate-800 hover:bg-emerald-600 text-emerald-400 hover:text-white border border-slate-700 text-xs font-semibold transition text-center">
+                        ${item.actionLabel} →
+                    </button>
+                </div>
+            `).join('');
+        }
+
+        function triggerArchitectureStep(idx) {
+            const step = sevenStepsData[idx];
+            if (step && step.actionFn) step.actionFn();
+        }
+
+        // --- 10. MODALS (Place Bid, Digital Receipt, Pair New Smart Base) ---
+        function openModal(htmlContent) {
+            const backdrop = document.getElementById('modal-backdrop');
+            const content = document.getElementById('modal-content');
+            content.innerHTML = htmlContent;
+            backdrop.classList.remove('hidden');
+            backdrop.classList.add('flex');
+        }
+
+        function closeModal() {
+            const backdrop = document.getElementById('modal-backdrop');
+            backdrop.classList.add('hidden');
+            backdrop.classList.remove('flex');
+        }
+        document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+
+        function openPlaceBidModal(lotId) {
+            const lot = state.listings.find(l => l.lotId === lotId);
+            if (!lot) return;
+            if (!isBiddingOpen(lot)) {
+                showToast('Bidding time is over for this lot. New bids are closed.', 'amber');
+                renderMarketplace();
+                return;
+            }
+
+            const currentTopRate = lot.bids.length > 0
+                ? Math.max(...lot.bids.map(b => b.pricePerKg))
+                : lot.floorPricePerKg;
+            const suggestedRate = currentTopRate + 4;
+
+            openModal(`
+                <div class="p-6">
+                    <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                        <div>
+                            <span class="text-[11px] font-mono uppercase text-amber-600 font-bold">Approved Recycler Portal</span>
+                            <h3 class="text-lg font-extrabold text-slate-900">Submit Offer for ${lot.lotId}</h3>
+                        </div>
+                        <button onclick="closeModal()" class="text-slate-400 hover:text-slate-700 text-xl font-bold">&times;</button>
+                    </div>
+
+                    <form onsubmit="submitBuyerBid(event, '${lot.lotId}')" class="mt-4 space-y-4">
+                        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1">
+                            <div class="flex justify-between">
+                                <span class="text-slate-500">Material:</span>
+                                <span class="font-bold text-slate-900">${lot.material}</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-slate-500">IoT Verified Weight:</span>
+                                <span class="font-mono font-bold text-emerald-700">${lot.verifiedWeight} kg</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-slate-500">Current Highest Rate:</span>
+                                <span class="font-mono font-bold text-slate-900">₹${currentTopRate}/kg</span>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Approved Buyer Company</label>
+                            <select id="bid-buyer-name" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-slate-900">
+                                <option value="Bharat Secondary Metals Ltd">Bharat Secondary Metals Ltd (4.9 ★)</option>
+                                <option value="Apex Metalloys Pvt Ltd">Apex Metalloys Pvt Ltd (4.9 ★)</option>
+                                <option value="UP Industrial Scrap Corp">UP Industrial Scrap Corp (4.7 ★)</option>
+                                <option value="EcoSmelt Recycling Solutions">EcoSmelt Recycling Solutions (4.8 ★)</option>
+                            </select>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Your Offer Price per kg (₹)</label>
+                            <input type="number" id="bid-rate-input" min="${lot.floorPricePerKg}" value="${suggestedRate}" required
+                                oninput="updateBidPreview(${lot.verifiedWeight})"
+                                class="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono font-bold text-base focus:outline-none focus:border-amber-500">
+                        </div>
+
+                        <div class="p-3.5 rounded-xl bg-slate-900 text-white flex items-center justify-between">
+                            <span class="text-xs text-slate-300">Total Bid Value (${lot.verifiedWeight} kg):</span>
+                            <span id="bid-total-preview" class="text-lg font-mono font-extrabold text-amber-400">${formatINR(suggestedRate * lot.verifiedWeight)}</span>
+                        </div>
+
+                        <div class="flex items-center justify-end gap-2 pt-2">
+                            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600">Cancel</button>
+                            <button type="submit" class="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold shadow-sm">Submit Binding Bid</button>
+                        </div>
+                    </form>
+                </div>
+            `);
+        }
+
+        function updateBidPreview(weight) {
+            const rate = parseFloat(document.getElementById('bid-rate-input').value) || 0;
+            document.getElementById('bid-total-preview').textContent = formatINR(rate * weight);
+        }
+
+        function submitBuyerBid(event, lotId) {
+            event.preventDefault();
+            const lot = state.listings.find(l => l.lotId === lotId);
+            if (!lot) return;
+            if (!isBiddingOpen(lot)) {
+                closeModal();
+                showToast('Bidding time expired. Your bid was not submitted.', 'amber');
+                renderMarketplace();
+                return;
+            }
+
+            const buyerName = document.getElementById('bid-buyer-name').value;
+            const ratePerKg = parseFloat(document.getElementById('bid-rate-input').value);
+
+            lot.bids.push({
+                id: 'BID-' + Date.now(),
+                buyerName: buyerName,
+                rating: '4.9 ★',
+                pricePerKg: ratePerKg,
+                timestamp: 'Just now'
+            });
+
+            bridgeLog(lotId, 'Buyer', 'Bid placed', `${buyerName} offered ₹${ratePerKg}/kg`);
+            closeModal();
+            renderMarketplace();
+            showToast(`New bid of ₹${ratePerKg}/kg submitted by ${buyerName} on ${lotId}!`, 'amber');
+        }
+
+        function openReceiptModal(dealId) {
+            const txn = state.transactions.find(t => t.dealId === dealId);
+            if (!txn) return;
+
+            // Demo invoice calculation. The actual GST rate and HSN must be verified
+            // for the exact scrap material before issuing a real tax invoice.
+            const gstRate = Number(txn.gstRate ?? 18);
+            const taxableValue = Number(txn.grossAmount || 0);
+            const gstAmount = taxableValue * gstRate / 100;
+            const cgst = gstAmount / 2;
+            const sgst = gstAmount / 2;
+            const invoiceTotal = taxableValue + gstAmount;
+            const netToFactory = txn.grossAmount - txn.commission;
+
+            openModal(`
+                <div class="p-6">
+                    <div class="sticky top-0 z-10 bg-white -mx-6 -mt-6 px-6 pt-6 flex items-center justify-between pb-3 border-b border-slate-200">
+                        <div class="flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+                            <h3 class="text-base font-extrabold text-slate-900">ScrapNet GST Tax Invoice</h3>
+                        </div>
+                        <button onclick="closeModal()" aria-label="Close receipt" class="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">Close <span class="text-lg leading-none">&times;</span></button>
+                    </div>
+
+                    <div class="mt-3 flex items-center justify-between">
+                        <div>
+                            <div class="text-lg font-extrabold text-slate-900">SCRAPNET</div>
+                            <div class="text-[10px] text-slate-500">Industrial Scrap Sale & Quality Record</div>
+                        </div>
+                        <span class="px-2 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">DEMO INVOICE &ndash; NOT A VALID TAX INVOICE</span>
+                    </div>
+
+                    <div class="mt-3 bg-slate-50 rounded-xl p-4 border border-slate-200 space-y-2 text-xs">
+                        <div class="flex justify-between"><span class="text-slate-500">Invoice / Transaction ID:</span><span class="font-mono font-bold text-slate-900">${txn.dealId}</span></div>
+                        <div class="flex justify-between"><span class="text-slate-500">Invoice Date:</span><span class="font-semibold text-slate-800">${txn.date}</span></div>
+                        <div class="flex justify-between"><span class="text-slate-500">Seller:</span><span class="font-semibold text-slate-800">Kanpur Plant #04</span></div>
+                        <div class="flex justify-between"><span class="text-slate-500">Seller GSTIN:</span><span class="font-mono text-slate-700">Enter valid GSTIN</span></div>
+                        <div class="flex justify-between"><span class="text-slate-500">Buyer:</span><span class="font-bold text-slate-900">${txn.buyer}</span></div>
+                        <div class="flex justify-between"><span class="text-slate-500">Buyer GSTIN:</span><span class="font-mono text-slate-700">Enter valid GSTIN</span></div>
+                        <div class="border-t border-slate-200 pt-2"></div>
+                        <div class="flex justify-between"><span class="text-slate-500">Material:</span><span class="font-semibold text-slate-800">${txn.material}</span></div>
+                        <div class="flex justify-between"><span class="text-slate-500">Material Quality:</span><span class="font-semibold text-emerald-700">${txn.materialQuality || 'Quality grade not recorded'}</span></div>
+                        <div class="flex justify-between"><span class="text-slate-500">HSN Code:</span><span class="font-mono text-slate-700">To be confirmed</span></div>
+                        <div class="flex justify-between"><span class="text-slate-500">IoT Verified Weight:</span><span class="font-mono font-bold text-emerald-700">${txn.weight.toLocaleString('en-IN')} kg</span></div>
+                        <div class="flex justify-between"><span class="text-slate-500">Rate:</span><span class="font-mono font-semibold">₹${txn.ratePerKg}/kg</span></div>
+                        <div class="border-t border-slate-200 pt-2 flex justify-between"><span class="text-slate-600">Taxable Material Value:</span><span class="font-mono font-bold">${formatINR(taxableValue)}</span></div>
+                        <div class="flex justify-between"><span class="text-slate-600">GST Rate (demo):</span><span class="font-mono font-semibold">${gstRate}%</span></div>
+                        <div class="flex justify-between"><span class="text-slate-600">CGST (${(gstRate/2).toFixed(2)}%):</span><span class="font-mono">${formatINR(cgst)}</span></div>
+                        <div class="flex justify-between"><span class="text-slate-600">SGST (${(gstRate/2).toFixed(2)}%):</span><span class="font-mono">${formatINR(sgst)}</span></div>
+                        <div class="border-t border-slate-300 pt-2 flex justify-between text-sm"><span class="font-bold text-slate-900">Total Invoice Value:</span><span class="font-mono font-extrabold text-emerald-700">${formatINR(invoiceTotal)}</span></div>
+                    </div>
+
+                    <div class="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3 space-y-1.5 text-xs">
+                        <div class="font-bold text-slate-900">ScrapNet Platform Settlement (separate from GST)</div>
+                        ${txn.paymentMethod ? `<div class="flex justify-between"><span class="text-slate-600">Payment method:</span><span class="font-semibold">${txn.paymentMethod}</span></div><div class="flex justify-between"><span class="text-slate-600">Escrow status:</span><span class="font-semibold text-emerald-700">${txn.escrowStatus}</span></div>` : ''}
+                        <div class="flex justify-between"><span class="text-slate-600">Platform Commission (2.5%):</span><span class="font-mono font-bold">-${formatINR(txn.commission)}</span></div>
+                        <div class="flex justify-between"><span class="font-bold text-slate-900">Factory payout before GST settlement:</span><span class="font-mono font-extrabold">${formatINR(netToFactory)}</span></div>
+                    </div>
+
+                    <p class="mt-3 text-[10px] leading-relaxed text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2">
+                        Classroom prototype only. 18% is an illustrative demo rate, not a confirmed rate for every scrap type. Verify the correct HSN, GST rate, place of supply, GSTINs and whether CGST/SGST or IGST applies before using this as a real tax invoice.
+                    </p>
+
+                    <div class="mt-4 flex items-center justify-between">
+                        <span class="text-[11px] font-mono text-slate-400">Status: ${txn.status}</span>
+                        <button onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">Close Invoice</button>
+                    </div>
+                </div>
+            `);
+        }
+
+        function openAddBinModal() {
+            openModal(`
+                <div class="p-6">
+                    <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                        <h3 class="text-lg font-extrabold text-slate-900">Pair New Smart Weighing Base</h3>
+                        <button onclick="closeModal()" class="text-slate-400 hover:text-slate-700 text-xl font-bold">&times;</button>
+                    </div>
+                    <form onsubmit="addNewSmartBin(event)" class="mt-4 space-y-3">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Factory Bay / Location</label>
+                            <input type="text" id="new-bin-bay" placeholder="e.g., Bay 5 • Laser Cutting" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Scrap Material & Grade</label>
+                            <input type="text" id="new-bin-material" placeholder="e.g., SS 316L Sheet Offcuts" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+                        </div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 mb-1">Bin Capacity (kg)</label>
+                                <input type="number" id="new-bin-cap" value="800" min="100" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 mb-1">Est. Rate (₹/kg)</label>
+                                <input type="number" id="new-bin-rate" value="165" min="1" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono">
+                            </div>
+                        </div>
+                        <div class="flex justify-end gap-2 pt-3">
+                            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold">Cancel</button>
+                            <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">Calibrate & Pair Base</button>
+                        </div>
+                    </form>
+                </div>
+            `);
+        }
+
+        function addNewSmartBin(event) {
+            event.preventDefault();
+            const newId = 'BIN-' + (101 + state.bins.length);
+            const bay = document.getElementById('new-bin-bay').value;
+            const material = document.getElementById('new-bin-material').value;
+            const capacity = parseInt(document.getElementById('new-bin-cap').value, 10);
+            const ratePerKg = parseFloat(document.getElementById('new-bin-rate').value);
+
+            state.bins.push({
+                id: newId,
+                bay,
+                material,
+                category: 'Industrial Alloy',
+                weight: 0,
+                capacity,
+                ratePerKg,
+                status: 'Collecting',
+                lastSync: 'Calibrated just now',
+                batteryOrPower: 'AC + Li-Ion Backup (100%)',
+                signal: 'Wi-Fi (-52 dBm)'
+            });
+
+            state.selectedSimBinId = newId;
+            closeModal();
+            renderAll();
+            showToast(`Smart Base ${newId} installed & calibrated under ${bay}!`, 'success');
+        }
+
+        // --- 11. SCRAPNET V3.0 DEMO MODULES ---
+        const demoBuyers = [
+            {name:'Shree Balaji Recyclers',type:'Metal recycler',verified:true},
+            {name:'Apex Circular Materials',type:'Industrial scrap buyer',verified:true},
+            {name:'GreenLoop Traders',type:'New marketplace applicant',verified:false}
+        ];
+        let pickupStage = 0;
+        const pickupStages = ['Pickup scheduled','Scrap collected','In transit to buyer','Delivered & received'];
+        function renderSmartOperations() {
+            const alertBox = document.getElementById('smart-alert-list');
+            if (!alertBox) return;
+            alertBox.innerHTML = state.bins.map(bin => {
+                const pct = Math.min(100, Math.round((bin.weight / bin.capacity) * 100));
+                const level = pct >= 100 ? 'FULL' : pct >= 80 ? 'NEARLY FULL' : 'NORMAL';
+                const style = pct >= 100 ? 'bg-red-50 border-red-200 text-red-800' : pct >= 80 ? 'bg-amber-50 border-amber-200 text-amber-800' : 'bg-emerald-50 border-emerald-200 text-emerald-800';
+                return `<div class="rounded-xl border p-3 ${style}"><div class="flex items-center justify-between gap-2"><div class="font-bold text-sm">${bin.id} <span class="font-normal opacity-80">• ${bin.bay}</span></div><span class="text-[10px] font-extrabold tracking-wide">${level}</span></div><div class="flex justify-between text-xs mt-2"><span>${Number(bin.weight).toLocaleString('en-IN')} / ${Number(bin.capacity).toLocaleString('en-IN')} kg</span><strong>${pct}%</strong></div><div class="h-1.5 bg-white/80 rounded-full mt-2 overflow-hidden"><div class="h-full rounded-full ${pct>=100?'bg-red-500':pct>=80?'bg-amber-500':'bg-emerald-500'}" style="width:${pct}%"></div></div></div>`;
+            }).join('');
+            const select = document.getElementById('qr-bin-select');
+            const current = select.value;
+            select.innerHTML = state.bins.map(b=>`<option value="${b.id}">${b.id} — ${b.bay}</option>`).join('');
+            if (state.bins.some(b=>b.id===current)) select.value=current;
+            document.getElementById('buyer-verification-list').innerHTML = demoBuyers.map((b,i)=>`<div class="flex items-center justify-between gap-3 border border-slate-100 rounded-xl p-3"><div><div class="text-sm font-bold text-slate-800">${b.name}</div><div class="text-xs text-slate-500">${b.type}</div></div><div class="flex items-center gap-2"><span class="text-[10px] font-bold ${b.verified?'text-emerald-700':'text-amber-700'}">${b.verified?'VERIFIED':'PENDING'}</span><button onclick="toggleBuyerVerification(${i})" class="text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 hover:bg-slate-50">${b.verified?'Revoke':'Approve'}</button></div></div>`).join('');
+            document.getElementById('pickup-stage-label').textContent = pickupStages[pickupStage];
+            document.getElementById('pickup-progress').style.width = `${[25,50,75,100][pickupStage]}%`;
+        }
+        function generateBinQR() {
+            const id = document.getElementById('qr-bin-select').value;
+            const bin = state.bins.find(b=>b.id===id); if (!bin) return;
+            const payload = `SCRAPNET|${bin.id}|${bin.material}|${bin.bay}`;
+            const url = `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(payload)}`;
+            document.getElementById('qr-label').innerHTML = `<img src="${url}" alt="QR code for ${bin.id}" class="w-28 h-28 border border-slate-200 rounded-lg bg-white" onerror="this.outerHTML='<div class=\'w-28 h-28 bg-white border rounded-lg flex items-center justify-center text-xs text-center p-2\'>QR image unavailable offline</div>'"><div class="min-w-0"><div class="font-extrabold text-slate-900">${bin.id}</div><div class="text-xs text-slate-500">${bin.bay}</div><div class="text-[10px] text-slate-400 mt-2 break-all">${payload}</div><button onclick="window.print()" class="mt-2 text-xs font-bold text-emerald-700 underline">Print label</button></div>`;
+            showToast(`Demo QR label prepared for ${id}.`, 'success');
+        }
+        function previewScrapPhoto(event) {
+            const file = event.target.files && event.target.files[0]; if (!file) return;
+            const img = document.getElementById('scrap-photo-preview'); img.src = URL.createObjectURL(file); img.classList.remove('hidden');
+            document.getElementById('scrap-photo-note').textContent = `${file.name} • ${(file.size/1024).toFixed(0)} KB`;
+        }
+        let latestScrapQuality = null;
+        function saveScrapQuality() {
+            const material = document.getElementById('scrap-material').value;
+            const quality = document.getElementById('scrap-quality').value;
+            const file = document.getElementById('scrap-photo').files[0];
+            latestScrapQuality = { material, quality, photoName: file ? file.name : null, savedAt: new Date().toISOString() };
+            document.getElementById('quality-record-status').textContent = `Demo record saved: ${material} • ${quality}${file?' • Photo attached in this browser session':''}.`;
+            showToast('Scrap quality demo record saved on this page.', 'success');
+        }
+        function toggleBuyerVerification(index) {
+            demoBuyers[index].verified = !demoBuyers[index].verified;
+            renderSmartOperations();
+            showToast(`${demoBuyers[index].name}: ${demoBuyers[index].verified?'approved in demo':'verification revoked in demo'}.`, 'info');
+        }
+        function advancePickup() {
+            pickupStage = (pickupStage + 1) % pickupStages.length;
+            renderSmartOperations();
+            showToast(`Pickup status: ${pickupStages[pickupStage]}.`, 'success');
+        }
+        function renderImpact() {
+            const bins = state.bins || [];
+            const totalKg = bins.reduce((sum,b)=>sum+Number(b.weight||0),0);
+            const totalCapacity = bins.reduce((sum,b)=>sum+Number(b.capacity||0),0);
+            const sales = (state.transactions||[]).reduce((sum,t)=>sum+Number(t.grossAmount||0),0);
+            const mix = {};
+            bins.forEach(b=>{ const key=b.category||'Other'; mix[key]=(mix[key]||0)+Number(b.weight||0); });
+            const cards = [
+                ['Tracked scrap weight',`${totalKg.toLocaleString('en-IN')} kg`,'Across demo smart bins'],
+                ['Bin capacity used',`${totalCapacity?Math.round(totalKg/totalCapacity*100):0}%`,'Combined sample capacity'],
+                ['Recorded sales',formatINR(sales),'Sample transaction ledger'],
+                ['Active smart bins',`${bins.length}`,'Configured demo bins']
+            ];
+            document.getElementById('impact-kpis').innerHTML = cards.map(c=>`<div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm"><div class="text-xs text-slate-500">${c[0]}</div><div class="text-2xl font-extrabold text-slate-900 mt-2">${c[1]}</div><div class="text-[11px] text-slate-400 mt-1">${c[2]}</div></div>`).join('');
+            const max = Math.max(1,...Object.values(mix));
+            document.getElementById('material-mix').innerHTML = Object.entries(mix).map(([name,kg])=>`<div><div class="flex justify-between text-xs mb-1"><span class="font-semibold text-slate-700">${name}</span><span class="text-slate-500">${kg.toLocaleString('en-IN')} kg</span></div><div class="h-2 rounded-full bg-slate-100 overflow-hidden"><div class="h-full bg-emerald-500 rounded-full" style="width:${kg/max*100}%"></div></div></div>`).join('') || '<p class="text-sm text-slate-500">No bin data available.</p>';
+            document.getElementById('impact-total-kg').textContent = `${totalKg.toLocaleString('en-IN')} kg`;
+            document.getElementById('impact-co2').textContent = `${(totalKg*0.5/1000).toFixed(2)} t`;
+        }
+
+        // --- 12. MASTER RENDER LOOP ---
+
+        // --- INVESTOR VIEW MODULE (additive) ---
+        function snGroup(s){s=(s||'').toLowerCase();
+            if(/steel|copper|brass|alumin|ferrous|alloy|metal/.test(s))return 'Metal';
+            if(/plastic|polymer/.test(s))return 'Plastic';
+            if(/paper|cardboard|carton/.test(s))return 'Paper';
+            if(/e-waste|electronic|pcb/.test(s))return 'E-waste';
+            if(/textile|garment|fabric/.test(s))return 'Textile';
+            return 'Other';}
+        const SN_GROUPS=['Metal','Plastic','Paper','E-waste','Textile','Other'];
+        function snStats(){
+            const inv=state.bins.reduce((a,b)=>a+b.weight,0);
+            const sold=state.transactions.reduce((a,t)=>a+t.weight,0);
+            const rev=state.transactions.reduce((a,t)=>a+t.grossAmount,0);
+            const bids=state.listings.reduce((a,l)=>a+l.bids.length,0);
+            const pending=state.transactions.filter(t=>!/settled|released/i.test(t.status||'')).length;
+            const groups={};SN_GROUPS.forEach(g=>groups[g]={kg:0,val:0});
+            state.bins.forEach(b=>{const g=snGroup(b.category+' '+b.material);groups[g].kg+=b.weight;groups[g].val+=b.weight*b.ratePerKg;});
+            return {inv,sold,rev,bids,pending,gen:inv+sold,groups};}
+        function snBars(labels,vals,fmt){const max=Math.max(...vals,1);
+            return '<div class="flex items-end gap-2 h-40">'+vals.map((v,i)=>`<div class="flex-1 flex flex-col items-center justify-end h-full"><span class="text-[9px] font-mono text-slate-500">${fmt(v)}</span><div class="w-full rounded-t bg-emerald-500" style="height:${Math.max(3,v/max*100)}%"></div><span class="text-[10px] text-slate-500 mt-1">${labels[i]}</span></div>`).join('')+'</div>';}
+        function renderInvestor(){
+            const s=snStats();
+            const k=(l,v)=>`<div class="rounded-xl bg-slate-50 border border-slate-200 p-3"><div class="text-[10px] uppercase font-semibold text-slate-500">${l}</div><div class="text-lg font-mono font-extrabold text-slate-900 mt-1">${v}</div></div>`;
+            const kp=document.getElementById('inv-kpis');
+            if(kp){kp.innerHTML=k('Waste generated',s.gen.toLocaleString('en-IN')+' kg')+k('Available inventory',s.inv.toLocaleString('en-IN')+' kg')+k('Scrap sold',s.sold.toLocaleString('en-IN')+' kg')+k('Sales revenue',formatINR(s.rev))+k('Active buyer bids',s.bids)+k('Pending transactions',s.pending);
+            document.getElementById('inv-material-cards').innerHTML=SN_GROUPS.map(g=>`<div class="rounded-xl border border-slate-200 p-3"><div class="text-xs font-bold text-slate-800">${g==='Other'?'Other industrial':g}</div><div class="font-mono font-extrabold text-slate-900 mt-1">${s.groups[g].kg.toLocaleString('en-IN')} kg</div><div class="text-[11px] text-slate-500">Est. ${formatINR(s.groups[g].val)}</div></div>`).join('');}
+            if(!document.getElementById('inv-chart-waste'))return;
+            const M=['Jul','Aug','Sep','Oct','Nov','Dec'];
+            document.getElementById('inv-chart-waste').innerHTML=snBars(M,[2100,2350,2240,2480,2610,s.gen],v=>v.toLocaleString('en-IN'));
+            document.getElementById('inv-chart-sales').innerHTML=snBars(M,[310000,355000,342000,398000,425000,s.rev],v=>'\u20B9'+Math.round(v/1000)+'k');
+            document.getElementById('inv-chart-mix').innerHTML=SN_GROUPS.map(g=>{const p=s.inv?Math.round(s.groups[g].kg/s.inv*100):0;return `<div><div class="flex justify-between text-xs"><span>${g}</span><span class="font-mono">${p}%</span></div><div class="h-2 rounded bg-slate-100"><div class="h-2 rounded bg-emerald-500" style="width:${p}%"></div></div></div>`;}).join('');
+            const rp=s.gen?Math.round(s.sold/s.gen*100):0;
+            document.getElementById('inv-movement').innerHTML=`<div class="text-3xl font-extrabold text-emerald-700">${rp}%</div><div class="text-xs text-slate-500 mb-3">of generated scrap sold for recycling (demo)</div><div class="h-3 rounded bg-slate-100 overflow-hidden flex"><div class="bg-emerald-500" style="width:${rp}%"></div><div class="bg-amber-400" style="width:${100-rp}%"></div></div><div class="flex justify-between text-xs mt-2"><span>Sold: ${s.sold.toLocaleString('en-IN')} kg</span><span>In inventory: ${s.inv.toLocaleString('en-IN')} kg</span></div>`;
+            const steps=[['Factory generates waste',true,'dashboard'],['Smart bin records weight (simulated)',true,'dashboard'],['Dashboard updates inventory',s.inv>0,'dashboard'],['Factory lists scrap',state.listings.length>0,'marketplace'],['Buyers submit bids',s.bids>0,'marketplace'],['Factory selects winning bid',state.transactions.length>0,'marketplace'],['Transaction recorded',state.transactions.length>0,'ledger'],['Analytics update',state.transactions.length>0,'impact']];
+            document.getElementById('inv-workflow').innerHTML=steps.map((x,i)=>`<li class="rounded-xl border ${x[1]?'border-emerald-300 bg-emerald-50':'border-slate-200'} p-3 text-xs"><div class="font-bold">${i+1}. ${x[0]}</div><div class="${x[1]?'text-emerald-700':'text-slate-500'} mt-1">${x[1]?'Done in demo data':'Waiting'}</div><button onclick="switchTab('${x[2]}')" class="mt-2 underline text-slate-700">Open</button></li>`).join('');}
+        function downloadDemoReport(){
+            const s=snStats();
+            const rows=[['ScrapNet DEMO REPORT - simulated data, not audited'],['Metric','Value'],['Waste generated (kg)',s.gen],['Available inventory (kg)',s.inv],['Scrap sold (kg)',s.sold],['Sales revenue (INR)',s.rev],['Active bids',s.bids],['Pending transactions',s.pending],[],['Material','Inventory kg']].concat(SN_GROUPS.map(g=>[g,s.groups[g].kg]),[[],['Deal','Material','kg','Buyer','Rate/kg','Gross INR']],state.transactions.map(t=>[t.dealId,t.material,t.weight,t.buyer,t.ratePerKg,t.grossAmount]));
+            const csv=rows.map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\n');
+            const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='scrapnet-demo-report.csv';document.body.appendChild(a);a.click();a.remove();
+            showToast('Demo report downloaded (simulated data).','success');}
+
+
+        // --- MARKETPLACE FILTERS & LOT DETAILS (additive) ---
+        function snLotStrip(lot){
+            const names=new Set(lot.bids.map(b=>b.buyerName));
+            const g=(/Grade ([ABC])/.exec(lot.material)||[])[1];
+            const open=isBiddingOpen(lot);
+            const top=[...lot.bids].sort((a,b)=>b.pricePerKg-a.pricePerKg)[0];
+            const c=(l,v)=>`<div class="rounded-lg bg-slate-800 px-2 py-1.5"><div class="text-[9px] uppercase text-slate-400">${l}</div><div class="text-[11px] font-semibold text-slate-100">${v}</div></div>`;
+            return `<div class="grid grid-cols-3 gap-1.5 mt-3">${c('Category',lot.category)}${c('Quality grade',g?'Grade '+g:'Not graded')}${c('Expected price',`\u20B9${lot.floorPricePerKg}/kg`)}${c('Listed',lot.listedAt)}${c('Buyers bidding',names.size)}${c('Status',open?'Open for bidding':'Bidding closed')}</div>`+
+              (!open&&top?`<div class="mt-2 text-[11px] text-emerald-300">Top bidder at close: ${top.buyerName} (\u20B9${top.pricePerKg}/kg) &mdash; awaiting factory acceptance. Demo bids only.</div>`:'');}
+        function renderMarketplace(){
+            const sel=document.getElementById('mf-cat');
+            if(!sel){return renderMarketplaceBase();}
+            const cats=[...new Set(state.listings.map(l=>l.category))];
+            if(sel.options.length!==cats.length+1){const cur=sel.value;sel.innerHTML='<option value="">All categories</option>'+cats.map(c=>`<option>${c}</option>`).join('');sel.value=cats.includes(cur)?cur:'';}
+            const mp=parseFloat(document.getElementById('mf-price').value),mq=parseFloat(document.getElementById('mf-qty').value);
+            const all=state.listings;
+            const filtered=all.filter(l=>(!sel.value||l.category===sel.value)&&(isNaN(mp)||l.floorPricePerKg<=mp)&&(isNaN(mq)||l.verifiedWeight>=mq));
+            if(all.length&&!filtered.length){document.getElementById('marketplace-lots-grid').innerHTML='<div class="col-span-full bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-500">No lots match these filters. Use Clear filters to see all lots.</div>';return;}
+            state.listings=filtered;
+            try{renderMarketplaceBase();}finally{state.listings=all;}
+        }
+
+        // --- SMART BIN MONITORING (additive; simulated) ---
+        function snBinAdjust(id,delta){const b=state.bins.find(x=>x.id===id);if(!b)return;
+            snIngestReading(id,Math.max(0,Math.min(b.capacity,b.weight+delta)),'demo-control');}
+        // Integration hook: a future ESP32 + load cell + HX711 gateway (MQTT/HTTP) would call this with real readings.
+        function snIngestReading(id,weightKg,source){const b=state.bins.find(x=>x.id===id);if(!b)return;
+            b.weight=weightKg;b.lastSync='Just now';b.readingSource=source||'demo-control';renderAll();}
+        function renderBinMonitor(){const el=document.getElementById('inv-bin-monitor');if(!el)return;
+            el.innerHTML=state.bins.map(b=>{const pct=Math.min(100,Math.round(b.weight/b.capacity*100));
+            return `<div class="rounded-xl border border-slate-200 p-3 text-xs"><div class="flex justify-between items-center"><span class="font-mono font-bold">${b.id}</span><span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[9px] font-bold">DEMO / SIMULATED DATA</span></div>
+            <div class="font-semibold text-slate-900 mt-1">${b.material}</div><div class="text-slate-500">${b.category}</div>
+            <div class="mt-2 flex justify-between"><span>Weight</span><b class="font-mono">${b.weight.toLocaleString('en-IN')} kg</b></div>
+            <div class="flex justify-between"><span>Filling</span><b class="font-mono">${pct}%</b></div>
+            <div class="h-2 rounded bg-slate-100 mt-1"><div class="h-2 rounded ${pct>=90?'bg-red-500':pct>=70?'bg-amber-500':'bg-emerald-500'}" style="width:${pct}%"></div></div>
+            <div class="mt-2 text-slate-500">Last updated: ${b.lastSync}</div><div class="text-slate-500">Sensor: <b>Simulated &ndash; no physical sensor connected</b></div>
+            <div class="flex gap-1 mt-2"><button onclick="snBinAdjust('${b.id}',-50)" class="flex-1 rounded border border-slate-300 py-1 hover:bg-slate-50">&minus;50 kg</button><button onclick="snBinAdjust('${b.id}',50)" class="flex-1 rounded border border-slate-300 py-1 hover:bg-slate-50">+50 kg</button><button onclick="snIngestReading('${b.id}',Math.round(${b.capacity}*0.9),'demo-control')" class="flex-1 rounded border border-slate-300 py-1 hover:bg-slate-50">Fill 90%</button></div></div>`;}).join('');}
+
+        function renderAll() {
+            renderSimulator();
+            renderDashboard();
+            renderMarketplace();
+            renderLedger();
+            renderArchitecture();
+            renderSmartOperations();
+            renderImpact();
+            renderInvestor();
+            renderBinMonitor();
+        }
+
+        // Initialize on Window Load
+        window.onload = function () {
+            renderAll();
+            updateBidCountdowns();
+            setInterval(updateBidCountdowns, 1000);
+        };
+    </script>
+<script>
+    let snPayTimers = [];
+
+    function getSnSelectedLot() {
+        const lotId = document.getElementById('sn-lot-select').value;
+        return state.listings.find(lot => lot.lotId === lotId);
+    }
+
+    function getSnLotAmounts(lot) {
+        if (!lot) return { gross: 0, fee: 0, net: 0 };
+
+        const highestRate = Math.max(
+            lot.floorPricePerKg || 0,
+            ...(lot.bids || []).map(bid => Number(bid.pricePerKg) || 0)
+        );
+        const gross = highestRate * (Number(lot.verifiedWeight) || 0);
+        const fee = Math.round(gross * COMMISSION_RATE);
+
+        return { gross, fee, net: gross - fee };
+    }
+
+    function openSnPay() {
+        const modal = document.getElementById('sn-pay-modal');
+        const select = document.getElementById('sn-lot-select');
+        const button = document.getElementById('sn-pay-btn');
+        const status = document.getElementById('sn-status-box');
+
+        // Populate from the live demo marketplace state.
+        select.replaceChildren();
+
+        state.listings.forEach(lot => {
+            const option = document.createElement('option');
+            option.value = lot.lotId;
+            option.textContent = `${lot.lotId} — ${lot.material} (${lot.verifiedWeight} kg)`;
+            select.appendChild(option);
+        });
+
+        status.textContent = '';
+        status.classList.add('hidden');
+        button.disabled = false;
+        button.textContent = 'Run settlement demo';
+        button.classList.remove('bg-emerald-700');
+
+        if (state.listings.length === 0) {
+            const option = document.createElement('option');
+            option.value = '';
+            option.textContent = 'No active lots available';
+            select.appendChild(option);
+            button.disabled = true;
+        }
+
+        resetSnCard();
+        setSnStage(0);
+        document.getElementById('sn-close-deal-btn').classList.add('hidden');
+        calcSnSplit();
+        onSnMethodChange();
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+    }
+
+    function closeSnPay() {
+        const modal = document.getElementById('sn-pay-modal');
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+
+        snPayTimers.forEach(clearTimeout);
+        snPayTimers = [];
+    }
+
+    function calcSnSplit() {
+        const lot = getSnSelectedLot();
+        const { gross, fee, net } = getSnLotAmounts(lot);
+
+        document.getElementById('sn-gross').textContent = formatINR(gross);
+        document.getElementById('sn-fee').textContent = `− ${formatINR(fee)}`;
+        document.getElementById('sn-net').textContent = formatINR(net);
+        renderSnQr(lot, gross);
+    }
+
+    let snLastMethod = '';
+
+    function setSnStage(n) {
+        document.querySelectorAll('#sn-escrow-steps .sn-step').forEach((el, i) => {
+            const done = i < n;
+            el.classList.toggle('bg-emerald-50', done);
+            el.classList.toggle('border-emerald-300', done);
+            el.classList.toggle('text-emerald-700', done);
+            el.classList.toggle('border-slate-200', !done);
+            el.classList.toggle('text-slate-400', !done);
+        });
+    }
+
+    function runSnSettlement() {
+        const lot = getSnSelectedLot();
+        if (!lot) return;
+
+        const { gross, fee, net } = getSnLotAmounts(lot);
+        const button = document.getElementById('sn-pay-btn');
+        const status = document.getElementById('sn-status-box');
+        const closeBtn = document.getElementById('sn-close-deal-btn');
+        const method = document.getElementById('sn-payment-method').value;
+
+        if (method === 'Credit / Debit Card') {
+            const err = validateSnCard();
+            if (err) {
+                status.classList.remove('hidden');
+                status.textContent = err;
+                return;
+            }
+        }
+        const methodLabel = method === 'Credit / Debit Card'
+            ? `${method} ending ${document.getElementById('sn-card-number').value.replace(/\D/g, '').slice(-4)}`
+            : method;
+        snLastMethod = methodLabel;
+
+        snPayTimers.forEach(clearTimeout);
+        snPayTimers = [];
+
+        button.disabled = true;
+        closeBtn.classList.add('hidden');
+        setSnStage(0);
+        status.classList.remove('hidden');
+        status.textContent = `DEMO STEP 1/4: Simulating a ${formatINR(gross)} buyer payment via ${methodLabel}. No funds are collected or held.`;
+        setSnStage(1);
+
+        snPayTimers.push(setTimeout(() => {
+            setSnStage(2);
+            status.textContent = `DEMO STEP 2/4: Payment would be held in escrow until the lot is picked up. Nothing is actually held.`;
+        }, 1200));
+
+        snPayTimers.push(setTimeout(() => {
+            setSnStage(3);
+            status.textContent = `DEMO STEP 3/4: IoT-verified weight (${lot.verifiedWeight} kg) matched at pickup. Commission calculated: ${formatINR(fee)}.`;
+        }, 2400));
+
+        snPayTimers.push(setTimeout(() => {
+            setSnStage(4);
+            status.textContent =
+                `DEMO COMPLETE — no money moved. Illustrative release for ${lot.lotId}: ` +
+                `${formatINR(fee)} commission and ${formatINR(net)} factory payout.`;
+            button.disabled = false;
+            button.textContent = 'Run settlement demo again';
+            if ((lot.bids || []).length > 0) closeBtn.classList.remove('hidden');
+        }, 3600));
+    }
+
+    function closeSnDeal() {
+        const lot = getSnSelectedLot();
+        if (!lot || !(lot.bids || []).length) return;
+
+        const top = lot.bids.reduce((a, b) => (Number(b.pricePerKg) > Number(a.pricePerKg) ? b : a));
+        const method = snLastMethod || 'Online payment (demo)';
+
+        closeSnPay();
+        acceptBuyerOffer(lot.lotId, top.id); // logs the sale in the ledger and switches to that tab
+
+        const txn = state.transactions[0];
+        if (txn) {
+            bridgeLog(lot.lotId, 'Buyer', 'Payment initiated (demo)', `${formatINR(txn.grossAmount)} via ${method}`);
+            bridgeLog(lot.lotId, 'ScrapNet', 'Funds held in escrow (demo)', 'Released only after pickup weight check');
+            bridgeLog(lot.lotId, 'IoT Sensor', 'Pickup weight verified', `${txn.weight} kg matches the certified lot weight`);
+            bridgeLog(lot.lotId, 'ScrapNet', 'Escrow released (demo)', `Commission ${formatINR(txn.commission)}; factory payout ${formatINR(txn.grossAmount - txn.commission)}`);
+            txn.paymentMethod = method;
+            txn.escrowStatus = 'Released to factory (demo)';
+            txn.status = `Paid via ${method} • Escrow released (demo)`;
+            renderLedger();
+            openReceiptModal(txn.dealId);
+        }
+    }
+
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape') closeSnPay();
+    });
+</script>
+
+<script>
+    function onSnMethodChange() {
+        const method = document.getElementById('sn-payment-method').value;
+        document.getElementById('sn-qr-panel').classList.toggle('hidden', method !== 'UPI QR Code');
+        document.getElementById('sn-card-panel').classList.toggle('hidden', method !== 'Credit / Debit Card');
+        const status = document.getElementById('sn-status-box');
+        status.classList.add('hidden');
+        status.textContent = '';
+    }
+
+    function renderSnQr(lot, gross) {
+        const box = document.getElementById('sn-qr-canvas');
+        document.getElementById('sn-qr-amount').textContent = formatINR(gross);
+        box.replaceChildren();
+        if (!lot) return;
+
+        if (typeof QRCode === 'undefined') {
+            box.textContent = 'QR library unavailable offline';
+            box.classList.add('text-[10px]', 'text-slate-400', 'text-center');
+            return;
+        }
+        const upi = `upi://pay?pa=scrapnet@demo&pn=${encodeURIComponent('ScrapNet Demo')}` +
+                    `&am=${gross}&cu=INR&tn=${encodeURIComponent(lot.lotId)}`;
+        new QRCode(box, { text: upi, width: 150, height: 150, correctLevel: QRCode.CorrectLevel.M });
+    }
+
+    function formatSnCard(el) {
+        const digits = el.value.replace(/\D/g, '').slice(0, 16);
+        el.value = digits.replace(/(.{4})/g, '$1 ').trim();
+    }
+
+    function formatSnExpiry(el) {
+        const d = el.value.replace(/\D/g, '').slice(0, 4);
+        el.value = d.length > 2 ? `${d.slice(0, 2)}/${d.slice(2)}` : d;
+    }
+
+    function resetSnCard() {
+        ['sn-card-name', 'sn-card-number', 'sn-card-exp', 'sn-card-cvv']
+            .forEach(id => { document.getElementById(id).value = ''; });
+    }
+
+    function validateSnCard() {
+        const name = document.getElementById('sn-card-name').value.trim();
+        const num = document.getElementById('sn-card-number').value.replace(/\D/g, '');
+        const exp = document.getElementById('sn-card-exp').value;
+        const cvv = document.getElementById('sn-card-cvv').value;
+        if (!name) return 'Enter the name on the card.';
+        if (num.length < 13) return 'Enter a valid card number (use a dummy number for this demo).';
+        const m = /^(\d{2})\/(\d{2})$/.exec(exp);
+        if (!m || +m[1] < 1 || +m[1] > 12) return 'Enter expiry as MM/YY.';
+        if (cvv.length < 3) return 'Enter the 3–4 digit CVV.';
+        return '';
+    }
+</script>
+
+<script>
+    // ---- Deal Bridge: shared, linked transaction log between buyer and seller ----
+    const bridgeEntries = [];
+    let bridgeTamper = null;
+
+    function bridgeHash(str) {
+        // cyrb53 — small non-cryptographic hash, demo only
+        let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+        for (let i = 0; i < str.length; i++) {
+            const c = str.charCodeAt(i);
+            h1 = Math.imul(h1 ^ c, 2654435761);
+            h2 = Math.imul(h2 ^ c, 1597334677);
+        }
+        h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+        h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+        return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16).padStart(14, '0');
+    }
+
+    function bridgeEntryHash(e) {
+        return bridgeHash([e.prev, e.lotId, e.actor, e.action, e.detail, e.time].join('|'));
+    }
+
+    function bridgeLog(lotId, actor, action, detail, time) {
+        const prevEntries = bridgeEntries.filter(e => e.lotId === lotId);
+        const entry = {
+            lotId, actor, action, detail,
+            time: time || new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+            prev: prevEntries.length ? prevEntries[prevEntries.length - 1].hash : 'GENESIS'
+        };
+        entry.hash = bridgeEntryHash(entry);
+        bridgeEntries.push(entry);
+    }
+
+    function bridgeVerify(lotId) {
+        const list = bridgeEntries.filter(e => e.lotId === lotId);
+        let prev = 'GENESIS';
+        for (let i = 0; i < list.length; i++) {
+            if (list[i].prev !== prev || bridgeEntryHash(list[i]) !== list[i].hash) return { ok: false, badIndex: i };
+            prev = list[i].hash;
+        }
+        return { ok: true, badIndex: -1 };
+    }
+
+    function bridgeEsc(s) {
+        return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function seedBridge() {
+        state.listings.forEach(lot => {
+            bridgeLog(lot.lotId, 'IoT Sensor', 'Weight certified', `${lot.verifiedWeight} kg of ${lot.material} at ${lot.bay}`, 'Sample');
+            bridgeLog(lot.lotId, 'Factory', 'Lot listed for bidding', `Floor price ₹${lot.floorPricePerKg}/kg`, 'Sample');
+            (lot.bids || []).forEach(b => bridgeLog(lot.lotId, 'Buyer', 'Bid placed', `${b.buyerName} offered ₹${b.pricePerKg}/kg`, b.timestamp));
+        });
+        state.transactions.forEach(t => {
+            if (t.lotId) return;
+            t.lotId = t.dealId;
+            bridgeLog(t.lotId, 'Factory', 'Offer accepted', `${t.buyer} selected at ₹${t.ratePerKg}/kg (${formatINR(t.grossAmount)})`, 'Sample');
+            bridgeLog(t.lotId, 'ScrapNet', 'Sale recorded', 'Sample transaction loaded with the demo data', 'Sample');
+        });
+    }
+
+    function bridgeDealLabel(lotId) {
+        const txn = state.transactions.find(t => t.lotId === lotId);
+        if (txn) return `${txn.dealId} — ${txn.material} (Sold)`;
+        const lot = state.listings.find(l => l.lotId === lotId);
+        return lot ? `${lot.lotId} — ${lot.material} (Active)` : lotId;
+    }
+
+    function openBridge(lotId) {
+        const ids = [...new Set(bridgeEntries.map(e => e.lotId))];
+        const select = document.getElementById('bridge-deal-select');
+        select.replaceChildren();
+        ids.forEach(id => {
+            const o = document.createElement('option');
+            o.value = id;
+            o.textContent = bridgeDealLabel(id);
+            select.appendChild(o);
+        });
+        const target = lotId && ids.includes(lotId) ? lotId : (ids[0] || '');
+        select.value = target;
+        const m = document.getElementById('bridge-modal');
+        m.classList.remove('hidden');
+        m.classList.add('flex');
+        renderBridge(target);
+    }
+
+    function closeBridge() {
+        if (bridgeTamper) bridgeToggleTamper();
+        const m = document.getElementById('bridge-modal');
+        m.classList.add('hidden');
+        m.classList.remove('flex');
+    }
+
+    function bridgeToggleTamper() {
+        const lotId = document.getElementById('bridge-deal-select').value;
+        const list = bridgeEntries.filter(e => e.lotId === lotId);
+        if (!list.length) return;
+        if (bridgeTamper) {
+            bridgeTamper.entry.detail = bridgeTamper.original;
+            bridgeTamper = null;
+        } else {
+            const entry = list[Math.min(1, list.length - 1)];
+            bridgeTamper = { entry, original: entry.detail };
+            entry.detail = entry.detail + ' [edited after the fact]';
+        }
+        renderBridge(lotId);
+    }
+
+    function bridgeVerifyClick() {
+        const lotId = document.getElementById('bridge-deal-select').value;
+        const r = bridgeVerify(lotId);
+        showToast(r.ok ? 'Record verified: every entry matches its link.' : `Record broken at entry ${r.badIndex + 1}: it was changed after being logged.`, r.ok ? 'success' : 'amber');
+        renderBridge(lotId);
+    }
+
+    function renderBridge(lotId) {
+        if (bridgeTamper && bridgeTamper.entry.lotId !== lotId) { bridgeTamper.entry.detail = bridgeTamper.original; bridgeTamper = null; }
+        const list = bridgeEntries.filter(e => e.lotId === lotId);
+        const res = bridgeVerify(lotId);
+
+        // Parties: both sides see the same figures
+        const txn = state.transactions.find(t => t.lotId === lotId);
+        const lot = state.listings.find(l => l.lotId === lotId);
+        let weight = 0, rate = 0, buyer = 'No bids yet', gross = 0, fee = 0;
+        if (txn) { weight = txn.weight; rate = txn.ratePerKg; buyer = txn.buyer; gross = txn.grossAmount; fee = txn.commission; }
+        else if (lot) {
+            weight = lot.verifiedWeight;
+            const top = (lot.bids || []).reduce((a, b) => (!a || Number(b.pricePerKg) > Number(a.pricePerKg) ? b : a), null);
+            if (top) { rate = top.pricePerKg; buyer = top.buyerName; gross = rate * weight; fee = Math.round(gross * COMMISSION_RATE); }
+        }
+        const stateLabel = txn ? 'Winning buyer' : 'Leading bidder';
+        document.getElementById('bridge-parties').innerHTML = `
+            <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs space-y-1">
+                <div class="font-bold text-emerald-900">Seller — Kanpur Plant #04</div>
+                <div class="flex justify-between"><span class="text-slate-600">Certified weight</span><span class="font-mono font-bold">${weight.toLocaleString('en-IN')} kg</span></div>
+                <div class="flex justify-between"><span class="text-slate-600">Best rate</span><span class="font-mono font-bold">${rate ? '₹' + rate + '/kg' : '—'}</span></div>
+                <div class="flex justify-between"><span class="text-slate-600">Commission (2.5%)</span><span class="font-mono">${gross ? '− ' + formatINR(fee) : '—'}</span></div>
+                <div class="flex justify-between border-t border-emerald-200 pt-1"><span class="font-semibold">You receive</span><span class="font-mono font-extrabold text-emerald-800">${gross ? formatINR(gross - fee) : '—'}</span></div>
+            </div>
+            <div class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs space-y-1">
+                <div class="font-bold text-amber-900">Buyer — ${stateLabel}</div>
+                <div class="flex justify-between"><span class="text-slate-600">Buyer</span><span class="font-semibold text-right">${bridgeEsc(buyer)}</span></div>
+                <div class="flex justify-between"><span class="text-slate-600">Weight you pay for</span><span class="font-mono font-bold">${weight.toLocaleString('en-IN')} kg</span></div>
+                <div class="flex justify-between"><span class="text-slate-600">Rate</span><span class="font-mono font-bold">${rate ? '₹' + rate + '/kg' : '—'}</span></div>
+                <div class="flex justify-between border-t border-amber-200 pt-1"><span class="font-semibold">You pay (before GST)</span><span class="font-mono font-extrabold text-amber-900">${gross ? formatINR(gross) : '—'}</span></div>
+            </div>`;
+
+        const badge = document.getElementById('bridge-chain-badge');
+        badge.textContent = res.ok ? '✓ Record intact — both sides see the same history' : `✗ Record broken at entry ${res.badIndex + 1}`;
+        badge.className = 'px-2.5 py-1 rounded-lg text-xs font-bold ' + (res.ok ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800');
+        document.getElementById('bridge-tamper-btn').textContent = bridgeTamper ? 'Undo tampering' : 'Simulate tampering';
+
+        const actorCls = {
+            'Buyer': 'bg-amber-100 text-amber-800', 'Factory': 'bg-emerald-100 text-emerald-800',
+            'ScrapNet': 'bg-slate-200 text-slate-800', 'IoT Sensor': 'bg-blue-100 text-blue-800'
+        };
+        document.getElementById('bridge-timeline').innerHTML = list.map((e, i) => `
+            <li class="rounded-xl border ${!res.ok && i === res.badIndex ? 'border-red-400 bg-red-50' : 'border-slate-200 bg-white'} p-3">
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="px-2 py-0.5 rounded-md text-[10px] font-bold ${actorCls[e.actor] || 'bg-slate-100'}">${bridgeEsc(e.actor)}</span>
+                    <span class="text-sm font-bold text-slate-900">${bridgeEsc(e.action)}</span>
+                    <span class="ml-auto text-[10px] font-mono text-slate-400">${bridgeEsc(e.time)}</span>
+                </div>
+                <div class="text-xs text-slate-600 mt-1">${bridgeEsc(e.detail)}</div>
+                <div class="text-[10px] font-mono text-slate-400 mt-1">link ${bridgeEsc(e.prev.slice(0, 8))} → ${bridgeEsc(e.hash.slice(0, 8))}</div>
+            </li>`).join('') || '<li class="text-xs text-slate-500">No activity recorded yet.</li>';
+    }
+
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeBridge(); });
+    seedBridge();
+</script>
+<script>
+(function () {
+    const AREAS = {
+        'Kanpur Nagar': ['Jajmau', 'Panki', 'Dada Nagar', 'Fazalganj', 'Udyog Kunj (Kalpi Road)', 'Rooma'],
+        'Kanpur Dehat': ['Rania', 'Akbarpur', 'Jhinjhak', 'Maitha', 'Sikandra']
+    };
+    const SECTORS = ['Leather & Tanning', 'Chemicals & Fertilizer', 'Engineering & Metal', 'Plastics & Packaging', 'Textiles & Hosiery', 'Food & Dairy', 'Steel & Ferro Alloys', 'Brick & Construction Material', 'Paper & Board', 'Agro Processing'];
+
+    const GST_CHARS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    function gstCheckChar(base14) {
+        let sum = 0;
+        for (let i = 0; i < 14; i++) {
+            const v = GST_CHARS.indexOf(base14[i]);
+            if (v < 0) return null;
+            const p = v * (i % 2 === 0 ? 1 : 2);
+            sum += Math.floor(p / 36) + (p % 36);
+        }
+        return GST_CHARS[(36 - (sum % 36)) % 36];
+    }
+    const withCheck = b => b + gstCheckChar(b);
+
+    // Fictional sample units. Numbers are made up; GSTINs are structurally valid except where noted.
+    const industries = [
+        { id: 'D-001', name: 'Sample Leather Works Pvt Ltd', district: 'Kanpur Nagar', area: 'Jajmau', sector: 'Leather & Tanning', authType: 'CIN', authNo: 'U19115UP2015PTC070001', gstin: withCheck('09AABCS1234F1Z'), licence: 'UP/KNP/FL/2019/0457', owner: 'Owner A (sample)', mobile: '9876500101' },
+        { id: 'D-002', name: 'Sample Agro Chem Pvt Ltd', district: 'Kanpur Nagar', area: 'Panki', sector: 'Chemicals & Fertilizer', authType: 'CIN', authNo: 'U24100UP2012PTC052210', gstin: withCheck('09AACCP5678K1Z'), licence: 'UP/KNP/FL/2017/1183', owner: 'Owner B (sample)', mobile: '9876500102' },
+        { id: 'D-003', name: 'Sample Fabricators & Engineers', district: 'Kanpur Nagar', area: 'Dada Nagar', sector: 'Engineering & Metal', authType: 'UDYAM', authNo: 'UDYAM-UP-21-0004512', gstin: withCheck('09AAFFS4321M1Z'), licence: 'UP/KNP/FL/2020/0766', owner: 'Owner C (sample)', mobile: '9876500103' },
+        { id: 'D-004', name: 'Sample Polymers Pvt Ltd', district: 'Kanpur Nagar', area: 'Fazalganj', sector: 'Plastics & Packaging', authType: 'CIN', authNo: 'U25209UP2018PTC100341', gstin: withCheck('09AABCP9087L1Z'), licence: 'UP/KNP/FL/2021/0342', owner: 'Owner D (sample)', mobile: '9876500104' },
+        { id: 'D-005', name: 'Sample Textile Mills LLP', district: 'Kanpur Nagar', area: 'Udyog Kunj (Kalpi Road)', sector: 'Textiles & Hosiery', authType: 'LLPIN', authNo: 'AAB-4821', gstin: withCheck('09AAGFT2468N1Z'), licence: 'UP/KNP/FL/2016/0911', owner: 'Owner E (sample)', mobile: '9876500105' },
+        { id: 'D-006', name: 'Sample Foods & Spices', district: 'Kanpur Nagar', area: 'Rooma', sector: 'Food & Dairy', authType: 'UDYAM', authNo: 'UDYAM-UP-21-0010987', gstin: withCheck('09AAEPF1357R1Z'), licence: '', owner: 'Owner F (sample)', mobile: '9876500106' },
+        { id: 'D-007', name: 'Sample Steel & Alloys Pvt Ltd', district: 'Kanpur Dehat', area: 'Rania', sector: 'Steel & Ferro Alloys', authType: 'CIN', authNo: 'U27100UP2010PTC041877', gstin: withCheck('09AABCR8642J1Z'), licence: 'UP/KDH/FL/2018/0204', owner: 'Owner G (sample)', mobile: '9876500107' },
+        { id: 'D-008', name: 'Sample Dairy Cooperative Unit', district: 'Kanpur Dehat', area: 'Rania', sector: 'Food & Dairy', authType: 'OTHER', authNo: 'REG-KDH-2014-3391', gstin: withCheck('09AAATD7531Q1Z'), licence: 'UP/KDH/FL/2015/0097', owner: 'Owner H (sample)', mobile: '9876500108' },
+        { id: 'D-009', name: 'Sample Bricks & Blocks', district: 'Kanpur Dehat', area: 'Akbarpur', sector: 'Brick & Construction Material', authType: 'OTHER', authNo: 'TL-AKB-2019-0558', gstin: '09AAHPB9753C1ZX', licence: 'UP/KDH/FL/2019/0310', owner: 'Owner I (sample)', mobile: '9876500109' },
+        { id: 'D-010', name: 'Sample Paper & Board Mills', district: 'Kanpur Dehat', area: 'Jhinjhak', sector: 'Paper & Board', authType: 'CIN', authNo: 'U21012UP2013PTC059004', gstin: withCheck('09AABCJ2109H1Z'), licence: 'UP/KDH/FL/2016/0152', owner: 'Owner J (sample)', mobile: '9876500110' },
+        { id: 'D-011', name: 'Sample Agro Processing Co', district: 'Kanpur Dehat', area: 'Maitha', sector: 'Agro Processing', authType: 'UDYAM', authNo: 'UDYAM-UP-21-0007764', gstin: withCheck('09AAJFA3698T1Z'), licence: 'UP/KDH/FL/2022/0411', owner: 'Owner K (sample)', mobile: '98765' }
+    ];
+
+    // ---- Verification (format checks only) ----
+    function checkAuth(type, no) {
+        no = (no || '').trim().toUpperCase();
+        if (!no) return { ok: false, msg: 'Authorization number missing' };
+        if (type === 'CIN') return /^[UL]\d{5}[A-Z]{2}\d{4}[A-Z]{3}\d{6}$/.test(no) ? { ok: true, msg: 'CIN format valid' } : { ok: false, msg: 'CIN must be 21 characters (e.g. U19115UP2015PTC070001)' };
+        if (type === 'LLPIN') return /^[A-Z]{3}-\d{4}$/.test(no) ? { ok: true, msg: 'LLPIN format valid' } : { ok: false, msg: 'LLPIN looks like AAB-1234' };
+        if (type === 'UDYAM') return /^UDYAM-[A-Z]{2}-\d{2}-\d{7}$/.test(no) ? { ok: true, msg: 'Udyam format valid' } : { ok: false, msg: 'Udyam looks like UDYAM-UP-21-0001234' };
+        return no.length >= 6 ? { ok: true, msg: 'Document reference recorded' } : { ok: false, msg: 'Reference too short' };
+    }
+    function checkGstin(g) {
+        g = (g || '').trim().toUpperCase();
+        if (!g) return { ok: false, msg: 'GSTIN missing' };
+        if (!/^[0-3][0-9][A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(g)) return { ok: false, msg: 'GSTIN structure invalid (15 characters)' };
+        if (g.slice(0, 2) !== '09') return { ok: false, msg: 'State code is not 09 (Uttar Pradesh)' };
+        if (gstCheckChar(g.slice(0, 14)) !== g[14]) return { ok: false, msg: 'GSTIN checksum does not match' };
+        return { ok: true, msg: 'Structure, UP state code and checksum valid' };
+    }
+    function checkLicence(l) {
+        l = (l || '').trim();
+        if (!l) return { ok: false, msg: 'Licence number missing' };
+        return /^[A-Za-z0-9][A-Za-z0-9\/\-]{5,29}$/.test(l) ? { ok: true, msg: 'Licence number format accepted' } : { ok: false, msg: 'Licence no. must be 6–30 letters, digits, / or -' };
+    }
+    function checkOwner(name, mobile) {
+        if (!(name || '').trim()) return { ok: false, msg: 'Owner name missing' };
+        return /^[6-9]\d{9}$/.test((mobile || '').trim()) ? { ok: true, msg: 'Valid 10-digit mobile' } : { ok: false, msg: 'Mobile must be 10 digits starting 6–9' };
+    }
+    function runChecks(e) {
+        e.checks = { auth: checkAuth(e.authType, e.authNo), gst: checkGstin(e.gstin), lic: checkLicence(e.licence), owner: checkOwner(e.owner, e.mobile) };
+        const all = Object.values(e.checks).every(c => c.ok);
+        e.status = all ? 'verified' : 'failed';
+        e.checkedAt = new Date();
+        return e;
+    }
+    industries.forEach(runChecks);
+    industries[10].status = 'pending'; // sample: submitted, not yet checked
+    industries[10].checks = null;
+
+    const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const maskMobile = m => /^\d{10}$/.test(m) ? m.slice(0, 2) + '••••••' + m.slice(-2) : (m ? '••••' : '—');
+    const AUTH_LABEL = { CIN: 'CIN', LLPIN: 'LLPIN', UDYAM: 'Udyam', OTHER: 'Registration' };
+
+    const STATUS = {
+        verified: { label: 'Verified', cls: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
+        pending: { label: 'Pending', cls: 'bg-amber-100 text-amber-800 border-amber-200' },
+        failed: { label: 'Needs correction', cls: 'bg-red-100 text-red-800 border-red-200' }
+    };
+
+    function row(label, value, check) {
+        const icon = !check ? '<span class="text-slate-400" title="Not checked yet">○</span>'
+            : check.ok ? '<span class="text-emerald-600" title="' + esc(check.msg) + '">✔</span>'
+            : '<span class="text-red-600" title="' + esc(check.msg) + '">✖</span>';
+        const note = check && !check.ok ? '<div class="text-[10px] text-red-600 mt-0.5">' + esc(check.msg) + '</div>' : '';
+        return '<div class="flex items-start gap-2 py-1.5 border-t border-slate-100"><div class="w-4 text-center mt-0.5">' + icon + '</div><div class="flex-1 min-w-0"><div class="text-[10px] font-mono uppercase text-slate-400">' + esc(label) + '</div><div class="text-xs font-mono font-semibold text-slate-800 break-all">' + (value ? esc(value) : '<span class="text-slate-400">Not provided</span>') + '</div>' + note + '</div></div>';
+    }
+
+    function card(e) {
+        const st = STATUS[e.status];
+        const c = e.checks || {};
+        return '<article class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">' +
+            '<div class="flex items-start justify-between gap-3"><div class="min-w-0"><h3 class="font-extrabold text-slate-900">' + esc(e.name) + '</h3>' +
+            '<p class="text-xs text-slate-500 mt-0.5">' + esc(e.sector) + ' • ' + esc(e.area) + ', ' + esc(e.district) + '</p></div>' +
+            '<span class="shrink-0 text-[10px] font-bold px-2 py-1 rounded-full border ' + st.cls + '">' + st.label + '</span></div>' +
+            '<div class="mt-3">' +
+            row('Company authorization (' + AUTH_LABEL[e.authType] + ')', e.authNo, c.auth) +
+            row('GST no. (GSTIN)', e.gstin, c.gst) +
+            row('Licence no.', e.licence, c.lic) +
+            row('Owner no. — ' + (e.owner || '—'), maskMobile(e.mobile), c.owner) + '</div>' +
+            '<div class="mt-3 flex items-center justify-between"><span class="text-[10px] text-slate-400 font-mono">' + esc(e.id) + (e.checkedAt ? ' • checked ' + e.checkedAt.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' }) + ' IST' : ' • not checked') + '</span>' +
+            '<button onclick="verifyIndustry(\'' + esc(e.id) + '\')" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-700 text-white transition">' + (e.status === 'verified' ? 'Re-verify' : 'Verify now') + '</button></div></article>';
+    }
+
+    window.renderDirectory = function () {
+        const list = document.getElementById('dir-list');
+        if (!list) return;
+        const q = (document.getElementById('dir-search').value || '').trim().toLowerCase();
+        const d = document.getElementById('dir-district').value;
+        const s = document.getElementById('dir-sector').value;
+        const t = document.getElementById('dir-status').value;
+        const rows = industries.filter(e =>
+            (!d || e.district === d) && (!s || e.sector === s) && (!t || e.status === t) &&
+            (!q || [e.name, e.area, e.gstin, e.licence, e.authNo, e.owner].join(' ').toLowerCase().includes(q)));
+        list.innerHTML = rows.map(card).join('') || '<p class="text-sm text-slate-500 col-span-full">No industries match these filters.</p>';
+        const count = f => industries.filter(f).length;
+        const stat = (label, val, cls) => '<div class="bg-white rounded-xl border border-slate-200 p-4"><div class="text-[10px] font-mono uppercase text-slate-400">' + label + '</div><div class="text-2xl font-extrabold ' + cls + '">' + val + '</div></div>';
+        document.getElementById('dir-stats').innerHTML =
+            stat('Industries listed', industries.length, 'text-slate-900') +
+            stat('Verified', count(e => e.status === 'verified'), 'text-emerald-700') +
+            stat('Kanpur Nagar', count(e => e.district === 'Kanpur Nagar'), 'text-slate-900') +
+            stat('Kanpur Dehat', count(e => e.district === 'Kanpur Dehat'), 'text-slate-900');
+    };
+
+    window.verifyIndustry = function (id) {
+        const e = industries.find(x => x.id === id);
+        if (!e) return;
+        runChecks(e);
+        renderDirectory();
+        if (typeof showToast === 'function') showToast(e.status === 'verified' ? e.name + ': all credentials verified (format check)' : e.name + ': some credentials failed', e.status === 'verified' ? 'success' : 'amber');
+    };
+
+    window.fillAreaOptions = function () {
+        const d = document.getElementById('dir-f-district').value;
+        document.getElementById('dir-f-area').innerHTML = AREAS[d].map(a => '<option>' + esc(a) + '</option>').join('');
+    };
+
+    window.submitIndustry = function (ev) {
+        ev.preventDefault();
+        const f = ev.target;
+        const v = n => (f.elements[n].value || '').trim();
+        const e = {
+            id: 'D-' + String(industries.length + 1).padStart(3, '0'),
+            name: v('name'), district: v('district'), area: v('area'), sector: v('sector'),
+            authType: v('authType'), authNo: v('authNo').toUpperCase(), gstin: v('gstin').toUpperCase(),
+            licence: v('licence').toUpperCase(), owner: v('owner'), mobile: v('mobile')
+        };
+        const msg = document.getElementById('dir-form-msg');
+        if (!e.name) { msg.textContent = 'Enter the company name.'; return false; }
+        runChecks(e);
+        industries.unshift(e);
+        msg.textContent = e.status === 'verified' ? 'Added and verified.' : 'Added, but some credentials need correction (see the card).';
+        f.reset(); fillAreaOptions();
+        document.getElementById('dir-search').value = '';
+        document.getElementById('dir-district').value = '';
+        document.getElementById('dir-sector').value = '';
+        document.getElementById('dir-status').value = '';
+        renderDirectory();
+        return false;
+    };
+
+    function tickClock() {
+        const c = document.getElementById('dir-clock');
+        if (!c) return;
+        const now = new Date();
+        c.textContent = now.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour12: true }) + ' IST';
+        document.getElementById('dir-date').textContent = now.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    }
+
+    // Populate selects, start clock, hook into the master render loop
+    document.getElementById('dir-sector').innerHTML = '<option value="">All sectors</option>' + SECTORS.map(s => '<option>' + esc(s) + '</option>').join('');
+    document.getElementById('dir-f-sector').innerHTML = SECTORS.map(s => '<option>' + esc(s) + '</option>').join('');
+    fillAreaOptions();
+    tickClock();
+    setInterval(tickClock, 1000);
+    const baseRenderAll = window.renderAll;
+    window.renderAll = function () {
+        baseRenderAll();
+        if (typeof state !== 'undefined' && state.activeTab === 'directory') renderDirectory();
+    };
+})();
+</script>
+
+</body>
+</html>
