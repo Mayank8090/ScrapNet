@@ -1,0 +1,65 @@
+/* ScrapNet v4.0 — progressive dashboard visual refresh.
+   This stylesheet is additive: existing HTML, JavaScript and demo workflows remain intact. */
+:root {
+  --sn-green: #15803d;
+  --sn-green-dark: #166534;
+  --sn-green-soft: #ecfdf3;
+  --sn-ink: #172b23;
+  --sn-muted: #64756b;
+  --sn-border: #dce9df;
+  --sn-surface: #ffffff;
+  --sn-page: #f4f8f5;
+}
+html { scroll-behavior: smooth; }
+body { background: var(--sn-page) !important; color: var(--sn-ink); }
+header.bg-slate-900 {
+  background: rgba(255,255,255,.96) !important;
+  color: var(--sn-ink) !important;
+  border-bottom: 1px solid var(--sn-border) !important;
+  box-shadow: 0 5px 22px rgba(20,65,38,.06);
+  backdrop-filter: blur(14px);
+}
+header .text-white { color: var(--sn-ink) !important; }
+header .text-slate-400, header .text-slate-300 { color: var(--sn-muted) !important; }
+header .text-emerald-400 { color: var(--sn-green) !important; }
+header .bg-slate-850, header nav.bg-slate-850 {
+  background: #f0f6f1 !important;
+  border-color: var(--sn-border) !important;
+}
+header .nav-btn { border-radius: 10px !important; }
+header .nav-btn.bg-slate-700 {
+  background: var(--sn-green) !important;
+  color: #fff !important;
+  box-shadow: 0 3px 10px rgba(21,128,61,.18);
+}
+header .nav-btn:hover { background-color: #e2f3e7 !important; color: var(--sn-green-dark) !important; }
+header .nav-btn.bg-slate-700:hover { background: var(--sn-green-dark) !important; color: #fff !important; }
+header .bg-gradient-to-br { box-shadow: 0 5px 14px rgba(21,128,61,.18) !important; }
+main { min-height: 70vh; }
+main .rounded-2xl, main .rounded-xl {
+  border-color: var(--sn-border);
+}
+main .bg-white { box-shadow: 0 5px 20px rgba(23,43,35,.035); }
+main .bg-slate-900, main .bg-slate-850 {
+  background-color: #173c2a !important;
+}
+main .bg-slate-800 { background-color: #245239 !important; }
+main .border-slate-800, main .border-slate-700 { border-color: #d7e6da !important; }
+main button.bg-emerald-700, main button.bg-emerald-600 {
+  background: var(--sn-green) !important;
+}
+main button.bg-emerald-700:hover, main button.bg-emerald-600:hover {
+  background: var(--sn-green-dark) !important;
+}
+main .text-emerald-700, main .text-emerald-600 { color: var(--sn-green-dark) !important; }
+main .ring-emerald-500 { --tw-ring-color: #22a35a !important; }
+#toast-container { z-index: 80; }
+@media (max-width: 900px) {
+  header .max-w-7xl > .flex { align-items: flex-start; gap: 10px; height: auto; min-height: 4rem; padding: 10px 0; flex-wrap: wrap; }
+  header nav { order: 3; width: 100%; max-width: 100%; }
+  header nav .nav-btn { white-space: nowrap; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
